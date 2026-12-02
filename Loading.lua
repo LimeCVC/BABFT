@@ -213,8 +213,8 @@ local function makeBtn(yPos, label, tag, tagColor, url)
     end)
 end
 
-makeBtn(48, "V6.0", "BETA", ACCENT, "https://raw.githubusercontent.com/Pedrinosop/Babft/refs/heads/main/TestingscriptITSBETA")
-makeBtn(100, "V5", "STABLE", GREEN, "https://raw.githubusercontent.com/Pedrinosop/Babft/refs/heads/main/autoBumain")
+makeBtn(48, "V6.0", "BETA", ACCENT, "https://raw.githubusercontent.com/LimeCVC/BABFT/refs/heads/main/V6.0-BETA.lua")
+makeBtn(100, "V5", "STABLE", GREEN, "https://raw.githubusercontent.com/LimeCVC/BABFT/refs/heads/main/V5.1.lua")
 
 sfx("78897892629188", 0.25, 1.15)
 TweenService:Create(main, TweenInfo.new(0.2), {GroupTransparency = 0}):Play()
