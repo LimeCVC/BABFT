@@ -29,103 +29,129 @@ cleanupOldGui()
 -- БАЗА СТОИМОСТИ БЛОКОВ В ЗОЛОТЕ (BABFT)
 -- ============================================================================
 local BLOCK_GOLD_PRICES = {
-    -- Строительные блоки
-    ["WoodBlock"] = 5,
-    ["PlasticBlock"] = 5,
-    ["RustedMetalBlock"] = 10,
-    ["CorrodedMetalBlock"] = 10,
-    ["CobblestoneBlock"] = 10,
-    ["GrassBlock"] = 10,
-    ["SandBlock"] = 10,
-    ["PebbleBlock"] = 10,
-    ["GlassBlock"] = 10,
-    ["MetalBlock"] = 15,
-    ["BrickBlock"] = 15,
-    ["IceBlock"] = 15,
-    ["ConcreteBlock"] = 15,
-    ["FabricBlock"] = 15,
-    ["NeonBlock"] = 25,
-    ["SlateBlock"] = 30,
-    ["TitaniumBlock"] = 35,
-    ["GraniteBlock"] = 35,
-    ["MarbleBlock"] = 45,
-    ["GoldBlock"] = 100,
-    ["ObsidianBlock"] = 500,
-    ["BouncyBlock"] = 50,
-    ["CoalBlock"] = 15,
-    ["ToyBlock"] = 25,
+    -- Строительные блоки (цена за 1 шт. из паков магазина)
+    ["WoodBlock"] = 5,              -- 250 / 50
+    ["SmoothWoodBlock"] = 5,        -- 250 / 50
+    ["ToyBlock"] = 5,               -- 250 / 50
+    ["CobblestoneBlock"] = 5.5,     -- Stone Block: 275 / 50
+    ["StoneBlock"] = 5.5,           -- 275 / 50
+    ["PlasticBlock"] = 6,           -- 300 / 50
+    ["FabricBlock"] = 6,            -- 300 / 50
+    ["GrassBlock"] = 6,             -- 300 / 50
+    ["SandBlock"] = 6,              -- 300 / 50
+    ["RustedMetalBlock"] = 6,       -- Rusted Block: 300 / 50
+    ["CorrodedMetalBlock"] = 6,     -- 300 / 50
+    ["BouncyBlock"] = 6,            -- 300 / 50
+    ["MetalBlock"] = 6.5,           -- 325 / 50
+    ["ConcreteBlock"] = 7,          -- 350 / 50
+    ["IceBlock"] = 7,               -- 350 / 50
+    ["CoalBlock"] = 7.5,            -- 375 / 50
+    ["BrickBlock"] = 7.5,           -- 375 / 50
+    ["MarbleBlock"] = 7.5,          -- 375 / 50
+    ["TitaniumBlock"] = 8,          -- 400 / 50
+    ["ObsidianBlock"] = 8.5,        -- 425 / 50
+    ["GlassBlock"] = 10,            -- 250 / 25
+    ["GraniteBlock"] = 7.5,         -- приравнен к Marble/Brick (375 / 50)
+    ["SlateBlock"] = 7,             -- приравнен к Concrete (350 / 50)
 
-    -- Механизмы, двигатели и управление
-    ["Seat"] = 25,
-    ["PilotSeat"] = 250,
-    ["CarSeat"] = 250,
+    -- Не продаются за золото в обычном магазине (сундуки / донат / сокровище)
+    ["GoldBlock"] = 100,            -- награда за финиш (сундук сокровищ)
+    ["NeonBlock"] = 30,             -- 300 Robux за 100 шт. (оценочно)
+
+    -- Механизмы, двигатели и наборы (Packages)
+    -- Boat Motor Pack (450 G) = 1 CarSeat (100) + 1 BoatMotor (350)
+    ["CarSeat"] = 100,
+    ["BoatMotor"] = 350,
+
+    -- New Car Pack (750 G) = 1 CarSeat (100) + 2 FrontWheel (162.5) + 2 BackWheel (162.5)
+    ["FrontWheel"] = 162.5,
+    ["BackWheel"] = 162.5,
+
+    -- Legacy Car Pack (750 G) = 1 CarSeat (100) + 2 Servo (75) + 4 Suspension (50) + 4 Wheel (75)
+    ["Servo"] = 75,
+    ["Suspension"] = 50,
+    ["Wheel"] = 75,
+
+    -- Plane Blocks (4000 G) = 1 PilotSeat (400) + 3 JetTurbine (1200)
+    ["PilotSeat"] = 400,
+    ["JetTurbine"] = 1200,
+
+    -- Прочие механизмы и управление
+    ["Seat"] = 10,
+    ["Chair"] = 35,
+    ["Throne"] = 100,
+    ["LifePreserver"] = 85,
+    ["Hinge"] = 45,
+    ["Piston"] = 75,
+    ["Spring"] = 50,
+    ["Magnet"] = 125,
+    ["Balloon"] = 3,                -- 75 / 25
+    ["StarBalloon"] = 13.33,        -- 40 / 3
     ["Button"] = 35,
     ["Switch"] = 50,
     ["Lever"] = 50,
-    ["Delay"] = 100,
-    ["Note"] = 250,
-    ["Servo"] = 250,
-    ["Hinge"] = 150,
-    ["Wheel"] = 150,
-    ["BackWheel"] = 200,
-    ["FrontWheel"] = 200,
-    ["HugeWheel"] = 500,
-    ["Piston"] = 250,
-    ["Spring"] = 100,
-    ["Suspension"] = 150,
-    ["Rope"] = 50,
-    ["Magnet"] = 500,
-    ["Balloon"] = 50,
-    ["StarBalloon"] = 150,
+    ["Delay"] = 75,
+    ["Note"] = 100,
+    ["Rope"] = 25,
+    ["Glue"] = 15,
 
-    -- Двигатели и турбины
-    ["BoatMotor"] = 500,
-    ["UltraBoatMotor"] = 1500,
+    -- Премиум / Robux двигатели и колёса (оценочно)
+    ["UltraBoatMotor"] = 1000,
     ["Thruster"] = 150,
     ["UltraThruster"] = 500,
     ["MegaThruster"] = 1000,
-    ["JetTurbine"] = 500,
     ["SonicJetTurbine"] = 2000,
     ["DragonEngine"] = 1500,
+    ["HugeWheel"] = 500,
 
     -- Оружие и спецблоки
-    ["Cannon"] = 250,
-    ["EggCannon"] = 500,
-    ["SnowballCannon"] = 500,
-    ["Turret"] = 1000,
-    ["LaserTurret"] = 2500,
-    ["Harpoon"] = 500,
-    ["GoldHarpoon"] = 1500,
-    ["DragonHarpoon"] = 2000,
-    ["TNT"] = 100,
-    ["Dynamite"] = 150,
-    ["Firework"] = 75,
-    ["ShieldGenerator"] = 2000,
+    ["Cannon"] = 200,
+    ["EggCannon"] = 400,
+    ["SnowballCannon"] = 400,
+    ["Turret"] = 400,
+    ["LaserTurret"] = 1500,
+    ["Harpoon"] = 250,
+    ["GoldHarpoon"] = 1000,
+    ["DragonHarpoon"] = 1500,
+    ["TNT"] = 75,
+    ["Dynamite"] = 100,
+    ["Firework"] = 33.33,           -- 100 / 3
+    ["ShieldGenerator"] = 250,
 
-    -- Декор и освещение
-    ["Torch"] = 25,
-    ["Candle"] = 50,
-    ["LightBulb"] = 50,
-    ["Lamp"] = 75,
-    ["Sign"] = 50,
-    ["Cake"] = 100,
-    ["Portal"] = 2000,
-    ["Camera"] = 250,
-    ["DomeCamera"] = 500,
-    ["Flag"] = 50,
-    ["Mast"] = 75,
-    ["Sail"] = 100,
-    ["Helm"] = 150,
-    ["Window"] = 25,
-    ["Door"] = 50,
-    ["Hatch"] = 50,
-    ["Truss"] = 10,
+    -- Декор, формы и освещение (Daily Rotation / Shop)
+    ["Torch"] = 10,
     ["Wedge"] = 10,
     ["CornerWedge"] = 10,
-    ["Post"] = 10,
-    ["Step"] = 10,
-    ["Rod"] = 10,
-    ["Pipe"] = 15,
+    ["Door"] = 15,
+    ["Hatch"] = 15,
+    ["Lamp"] = 20,
+    ["Window"] = 25,
+    ["Candle"] = 25,
+    ["Mast"] = 35,
+    ["Flag"] = 40,
+    ["Pumpkin"] = 40,
+    ["Sign"] = 45,
+    ["Helm"] = 45,
+    ["Cake"] = 100,
+    ["Portal"] = 1000,
+    ["Camera"] = 150,
+    ["DomeCamera"] = 300,
+    ["Sail"] = 75,
+
+    -- Стержни, балки и ступеньки (цена за 1 шт.)
+    ["Step"] = 5,                   -- 50 / 10
+    ["Truss"] = 6.25,               -- 125 / 20
+    ["IBeam"] = 6.5,                -- 325 / 50
+    ["Rod"] = 5,                    -- Wood Rod: 125 / 25
+    ["WoodRod"] = 5,                -- 125 / 25
+    ["StoneRod"] = 5.4,             -- 135 / 25
+    ["RustedRod"] = 6,              -- 150 / 25
+    ["MetalRod"] = 6.48,            -- 162 / 25
+    ["ConcreteRod"] = 7,            -- 175 / 25
+    ["MarbleRod"] = 7.48,           -- 187 / 25
+    ["TitaniumRod"] = 8,            -- 200 / 25
+    ["Post"] = 5,
+    ["Pipe"] = 6.5,
 }
 
 -- ============================================================================
