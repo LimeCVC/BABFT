@@ -29,7 +29,9 @@ cleanupOldGui()
 -- БАЗА СТОИМОСТИ БЛОКОВ В ЗОЛОТЕ (BABFT)
 -- ============================================================================
 local BLOCK_GOLD_PRICES = {
-    -- Строительные блоки (цена за 1 шт. из паков магазина)
+    -- ========================================================================
+    -- СТРОИТЕЛЬНЫЕ МАТЕРИАЛЫ (цена за 1 шт. из паков магазина)
+    -- ========================================================================
     ["WoodBlock"] = 5,              -- 250 / 50
     ["SmoothWoodBlock"] = 5,        -- 250 / 50
     ["ToyBlock"] = 5,               -- 250 / 50
@@ -39,26 +41,50 @@ local BLOCK_GOLD_PRICES = {
     ["FabricBlock"] = 6,            -- 300 / 50
     ["GrassBlock"] = 6,             -- 300 / 50
     ["SandBlock"] = 6,              -- 300 / 50
+    ["PebbleBlock"] = 5.5,          -- Stone/Pebble: 275 / 50
     ["RustedMetalBlock"] = 6,       -- Rusted Block: 300 / 50
+    ["RustedBlock"] = 6,            -- 300 / 50
     ["CorrodedMetalBlock"] = 6,     -- 300 / 50
     ["BouncyBlock"] = 6,            -- 300 / 50
     ["MetalBlock"] = 6.5,           -- 325 / 50
     ["ConcreteBlock"] = 7,          -- 350 / 50
     ["IceBlock"] = 7,               -- 350 / 50
+    ["SlateBlock"] = 7,             -- 350 / 50
     ["CoalBlock"] = 7.5,            -- 375 / 50
     ["BrickBlock"] = 7.5,           -- 375 / 50
     ["MarbleBlock"] = 7.5,          -- 375 / 50
+    ["GraniteBlock"] = 7.5,         -- 375 / 50
     ["TitaniumBlock"] = 8,          -- 400 / 50
     ["ObsidianBlock"] = 8.5,        -- 425 / 50
     ["GlassBlock"] = 10,            -- 250 / 25
-    ["GraniteBlock"] = 7.5,         -- приравнен к Marble/Brick (375 / 50)
-    ["SlateBlock"] = 7,             -- приравнен к Concrete (350 / 50)
-
-    -- Не продаются за золото в обычном магазине (сундуки / донат / сокровище)
-    ["GoldBlock"] = 100,            -- награда за финиш (сундук сокровищ)
+    ["CandyCaneBlock"] = 10,        -- Ивентовый материал
     ["NeonBlock"] = 30,             -- 300 Robux за 100 шт. (оценочно)
+    ["GoldBlock"] = 100,            -- Награда за прохождение (сундук)
 
-    -- Механизмы, двигатели и наборы (Packages)
+    -- ========================================================================
+    -- СТЕРЖНИ (RODS), БАЛКИ И ФОРМЫ (цена за 1 шт.)
+    -- ========================================================================
+    ["Step"] = 5,                   -- 50 / 10
+    ["Truss"] = 6.25,               -- 125 / 20
+    ["IBeam"] = 6.5,                -- 325 / 50
+    ["I-Beam"] = 6.5,               -- 325 / 50
+    ["Wedge"] = 10,
+    ["CornerWedge"] = 10,
+    ["Rod"] = 5,                    -- Wood Rod: 125 / 25
+    ["WoodRod"] = 5,                -- 125 / 25
+    ["StoneRod"] = 5.4,             -- 135 / 25
+    ["RustedRod"] = 6,              -- 150 / 25
+    ["MetalRod"] = 6.48,            -- 162 / 25
+    ["ConcreteRod"] = 7,            -- 175 / 25
+    ["MarbleRod"] = 7.48,           -- 187 / 25
+    ["TitaniumRod"] = 8,            -- 200 / 25
+    ["CandyCaneRod"] = 8,
+    ["Post"] = 5,
+    ["Pipe"] = 6.5,
+
+    -- ========================================================================
+    -- НАБОРЫ (PACKAGES) — сумма частей равна стоимости пака в магазине
+    -- ========================================================================
     -- Boat Motor Pack (450 G) = 1 CarSeat (100) + 1 BoatMotor (350)
     ["CarSeat"] = 100,
     ["BoatMotor"] = 350,
@@ -76,82 +102,117 @@ local BLOCK_GOLD_PRICES = {
     ["PilotSeat"] = 400,
     ["JetTurbine"] = 1200,
 
-    -- Прочие механизмы и управление
-    ["Seat"] = 10,
-    ["Chair"] = 35,
-    ["Throne"] = 100,
-    ["LifePreserver"] = 85,
-    ["Hinge"] = 45,
-    ["Piston"] = 75,
-    ["Spring"] = 50,
-    ["Magnet"] = 125,
-    ["Balloon"] = 3,                -- 75 / 25
-    ["StarBalloon"] = 13.33,        -- 40 / 3
-    ["Button"] = 35,
-    ["Switch"] = 50,
-    ["Lever"] = 50,
-    ["Delay"] = 75,
-    ["Note"] = 100,
-    ["Rope"] = 25,
-    ["Glue"] = 15,
-
-    -- Премиум / Robux двигатели и колёса (оценочно)
-    ["UltraBoatMotor"] = 1000,
-    ["Thruster"] = 150,
-    ["UltraThruster"] = 500,
-    ["MegaThruster"] = 1000,
-    ["SonicJetTurbine"] = 2000,
-    ["DragonEngine"] = 1500,
-    ["HugeWheel"] = 500,
-
-    -- Оружие и спецблоки
-    ["Cannon"] = 200,
-    ["EggCannon"] = 400,
-    ["SnowballCannon"] = 400,
-    ["Turret"] = 400,
-    ["LaserTurret"] = 1500,
-    ["Harpoon"] = 250,
-    ["GoldHarpoon"] = 1000,
-    ["DragonHarpoon"] = 1500,
-    ["TNT"] = 75,
-    ["Dynamite"] = 100,
-    ["Firework"] = 33.33,           -- 100 / 3
+    -- PVP Pack (800 G) = 2 Cannon (150) + 1 Turret (250) + 1 ShieldGenerator (250)
+    ["Cannon"] = 150,
+    ["Turret"] = 250,
     ["ShieldGenerator"] = 250,
 
-    -- Декор, формы и освещение (Daily Rotation / Shop)
+    -- Booster Pack (300 G) = 2 Thruster (100) + 2 Dynamite (50)
+    ["Thruster"] = 100,
+    ["Dynamite"] = 50,
+
+    -- Прочие паки магазина
+    ["UltraThruster"] = 300,        -- 600 / 2
+    ["MegaThruster"] = 750,         -- 1500 / 2
+    ["Harpoon"] = 250,              -- 500 / 2
+    ["Camera"] = 150,               -- Camera Pack (400 G) = 150 + 250
+    ["DomeCamera"] = 250,
+    ["Portal"] = 750,               -- Portal Pack (1500 G) = 750 * 2
+    ["Balloon"] = 3,                -- 75 / 25
+    ["StarBalloon"] = 13.33,        -- 40 / 3
+    ["Firework"] = 33.33,           -- 100 / 3
+    ["ClassicFirework"] = 35,
+    ["Firework1"] = 35,
+    ["Firework2"] = 35,
+    ["Firework3"] = 35,
+    ["Firework4"] = 35,
+
+    -- ========================================================================
+    -- МЕХАНИЗМЫ, ЛОГИКА И СИДЕНЬЯ
+    -- ========================================================================
+    ["Seat"] = 10,
+    ["Chair"] = 35,
+    ["LifePreserver"] = 85,
+    ["Throne"] = 100,
+    ["Glue"] = 15,
+    ["Rope"] = 25,
+    ["LightBulb"] = 30,
+    ["Button"] = 35,
+    ["Lever"] = 35,
+    ["Switch"] = 40,
+    ["Hinge"] = 45,
+    ["Delay"] = 50,
+    ["Note"] = 50,
+    ["MusicNote"] = 50,
+    ["Bar"] = 50,
+    ["Spring"] = 50,
+    ["BigSwitch"] = 60,
+    ["Piston"] = 75,
+    ["TNT"] = 75,
+    ["ParachuteBlock"] = 80,
+    ["SpikeTrap"] = 100,
+    ["Magnet"] = 125,
+    ["BoxingGlove"] = 150,
+    ["SoccerBall"] = 150,
+    ["MysteryBox"] = 200,
+    ["Gameboard"] = 250,
+
+    -- ========================================================================
+    -- ПРЕМИУМ / ROBUX И СПЕЦ-ОРУЖИЕ (оценочно в золоте)
+    -- ========================================================================
+    ["SnowballCannon"] = 400,
+    ["EggCannon"] = 400,
+    ["HugeWheel"] = 500,
+    ["MiniGun"] = 600,
+    ["UltraBoatMotor"] = 1000,
+    ["GoldHarpoon"] = 1000,
+    ["DragonHarpoon"] = 1500,
+    ["DragonEngine"] = 1500,
+    ["LaserTurret"] = 1500,
+    ["SonicJetTurbine"] = 2000,
+
+    -- ========================================================================
+    -- ДЕКОР, ОСВЕЩЕНИЕ И ИВЕНТОВЫЕ ПРЕДМЕТЫ
+    -- ========================================================================
     ["Torch"] = 10,
-    ["Wedge"] = 10,
-    ["CornerWedge"] = 10,
     ["Door"] = 15,
     ["Hatch"] = 15,
+    ["LockedDoor"] = 20,
     ["Lamp"] = 20,
     ["Window"] = 25,
     ["Candle"] = 25,
+    ["Candy"] = 25,
+    ["PinkCandy"] = 25,
+    ["Heart"] = 30,
+    ["Star"] = 30,
     ["Mast"] = 35,
     ["Flag"] = 40,
     ["Pumpkin"] = 40,
+    ["Pumpkin1"] = 40,
     ["Sign"] = 45,
     ["Helm"] = 45,
+    ["Sail"] = 60,
+    ["PineTree"] = 75,
+    ["Bread"] = 75,
     ["Cake"] = 100,
-    ["Portal"] = 1000,
-    ["Camera"] = 150,
-    ["DomeCamera"] = 300,
-    ["Sail"] = 75,
+    ["AnniversaryCake"] = 150,
+    ["PuzzlePiece"] = 150,
+    ["DragonEgg"] = 250,
+    ["Trophy"] = 500,
 
-    -- Стержни, балки и ступеньки (цена за 1 шт.)
-    ["Step"] = 5,                   -- 50 / 10
-    ["Truss"] = 6.25,               -- 125 / 20
-    ["IBeam"] = 6.5,                -- 325 / 50
-    ["Rod"] = 5,                    -- Wood Rod: 125 / 25
-    ["WoodRod"] = 5,                -- 125 / 25
-    ["StoneRod"] = 5.4,             -- 135 / 25
-    ["RustedRod"] = 6,              -- 150 / 25
-    ["MetalRod"] = 6.48,            -- 162 / 25
-    ["ConcreteRod"] = 7,            -- 175 / 25
-    ["MarbleRod"] = 7.48,           -- 187 / 25
-    ["TitaniumRod"] = 8,            -- 200 / 25
-    ["Post"] = 5,
-    ["Pipe"] = 6.5,
+    -- ========================================================================
+    -- ПЛЮШИ (PLUSHIES) И СУНДУЧНЫЕ БЛОКИ (CHEST BLOCKS)
+    -- ========================================================================
+    ["Plushie1"] = 500,
+    ["Plushie2"] = 500,
+    ["Plushie3"] = 500,
+    ["Plushie4"] = 500,
+    ["CommonChestBlock"] = 50,
+    ["UncommonChestBlock"] = 100,
+    ["RareChestBlock"] = 250,
+    ["EpicChestBlock"] = 500,
+    ["LegendaryChestBlock"] = 1000,
+    ["SecretTreasure"] = 1500,
 }
 
 -- ============================================================================
