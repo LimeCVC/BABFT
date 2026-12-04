@@ -1,0 +1,1048 @@
+-- ============================================================================
+-- STANDALONE BABFT ACCOUNT STATS SCRIPT (V5 - CLEAN ICONS + NO BOTTOM CLOSE + TRANSPARENT RESIZE)
+-- Горячая клавиша открытия/скрытия: RightShift
+-- ============================================================================
+
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+
+local GUI_NAME = "BABFT_Standalone_AccountStats_V5"
+
+local function cleanupOldGui()
+    pcall(function()
+        if CoreGui:FindFirstChild(GUI_NAME) then
+            CoreGui[GUI_NAME]:Destroy()
+        end
+    end)
+    pcall(function()
+        local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if pg and pg:FindFirstChild(GUI_NAME) then
+            pg[GUI_NAME]:Destroy()
+        end
+    end)
+end
+cleanupOldGui()
+
+-- ============================================================================
+-- БАЗА СТОИМОСТИ БЛОКОВ В ЗОЛОТЕ (BABFT)
+-- ============================================================================
+local BLOCK_GOLD_PRICES = {
+    -- Строительные блоки
+    ["WoodBlock"] = 5,
+    ["PlasticBlock"] = 5,
+    ["RustedMetalBlock"] = 10,
+    ["CorrodedMetalBlock"] = 10,
+    ["CobblestoneBlock"] = 10,
+    ["GrassBlock"] = 10,
+    ["SandBlock"] = 10,
+    ["PebbleBlock"] = 10,
+    ["GlassBlock"] = 10,
+    ["MetalBlock"] = 15,
+    ["BrickBlock"] = 15,
+    ["IceBlock"] = 15,
+    ["ConcreteBlock"] = 15,
+    ["FabricBlock"] = 15,
+    ["NeonBlock"] = 25,
+    ["SlateBlock"] = 30,
+    ["TitaniumBlock"] = 35,
+    ["GraniteBlock"] = 35,
+    ["MarbleBlock"] = 45,
+    ["GoldBlock"] = 100,
+    ["ObsidianBlock"] = 500,
+    ["BouncyBlock"] = 50,
+    ["CoalBlock"] = 15,
+    ["ToyBlock"] = 25,
+
+    -- Механизмы, двигатели и управление
+    ["Seat"] = 25,
+    ["PilotSeat"] = 250,
+    ["CarSeat"] = 250,
+    ["Button"] = 35,
+    ["Switch"] = 50,
+    ["Lever"] = 50,
+    ["Delay"] = 100,
+    ["Note"] = 250,
+    ["Servo"] = 250,
+    ["Hinge"] = 150,
+    ["Wheel"] = 150,
+    ["BackWheel"] = 200,
+    ["FrontWheel"] = 200,
+    ["HugeWheel"] = 500,
+    ["Piston"] = 250,
+    ["Spring"] = 100,
+    ["Suspension"] = 150,
+    ["Rope"] = 50,
+    ["Magnet"] = 500,
+    ["Balloon"] = 50,
+    ["StarBalloon"] = 150,
+
+    -- Двигатели и турбины
+    ["BoatMotor"] = 500,
+    ["UltraBoatMotor"] = 1500,
+    ["Thruster"] = 150,
+    ["UltraThruster"] = 500,
+    ["MegaThruster"] = 1000,
+    ["JetTurbine"] = 500,
+    ["SonicJetTurbine"] = 2000,
+    ["DragonEngine"] = 1500,
+
+    -- Оружие и спецблоки
+    ["Cannon"] = 250,
+    ["EggCannon"] = 500,
+    ["SnowballCannon"] = 500,
+    ["Turret"] = 1000,
+    ["LaserTurret"] = 2500,
+    ["Harpoon"] = 500,
+    ["GoldHarpoon"] = 1500,
+    ["DragonHarpoon"] = 2000,
+    ["TNT"] = 100,
+    ["Dynamite"] = 150,
+    ["Firework"] = 75,
+    ["ShieldGenerator"] = 2000,
+
+    -- Декор и освещение
+    ["Torch"] = 25,
+    ["Candle"] = 50,
+    ["LightBulb"] = 50,
+    ["Lamp"] = 75,
+    ["Sign"] = 50,
+    ["Cake"] = 100,
+    ["Portal"] = 2000,
+    ["Camera"] = 250,
+    ["DomeCamera"] = 500,
+    ["Flag"] = 50,
+    ["Mast"] = 75,
+    ["Sail"] = 100,
+    ["Helm"] = 150,
+    ["Window"] = 25,
+    ["Door"] = 50,
+    ["Hatch"] = 50,
+    ["Truss"] = 10,
+    ["Wedge"] = 10,
+    ["CornerWedge"] = 10,
+    ["Post"] = 10,
+    ["Step"] = 10,
+    ["Rod"] = 10,
+    ["Pipe"] = 15,
+}
+
+-- ============================================================================
+-- ПАЛИТРА И УТИЛИТЫ
+-- ============================================================================
+local Theme = {
+    BG = Color3.fromRGB(14, 16, 21),
+    Panel = Color3.fromRGB(21, 24, 31),
+    Elevated = Color3.fromRGB(29, 33, 43),
+    RowHover = Color3.fromRGB(36, 41, 54),
+    Border = Color3.fromRGB(45, 52, 68),
+    Text = Color3.fromRGB(244, 246, 250),
+    Muted = Color3.fromRGB(138, 146, 162),
+    Accent = Color3.fromRGB(242, 145, 48),
+    Gold = Color3.fromRGB(255, 204, 62),
+    Success = Color3.fromRGB(72, 206, 126),
+    Danger = Color3.fromRGB(224, 72, 72),
+    FontBold = Enum.Font.GothamBold,
+    FontRegular = Enum.Font.Gotham,
+}
+
+local function parseNumericValue(raw)
+    if typeof(raw) == "number" then
+        return raw
+    end
+    if typeof(raw) == "string" then
+        local cleaned = string.gsub(raw, "[,%s_]", "")
+        local suffix = string.lower(string.match(cleaned, "[a-zA-Z]+$") or "")
+        local numPart = tonumber(string.match(cleaned, "^%-?%d+%.?%d*"))
+        if not numPart then return 0 end
+        if suffix == "k" then return numPart * 1e3 end
+        if suffix == "m" then return numPart * 1e6 end
+        if suffix == "b" then return numPart * 1e9 end
+        return numPart
+    end
+    return tonumber(raw) or 0
+end
+
+local function formatNumber(num)
+    local n = math.floor(tonumber(num) or 0)
+    local formatted = tostring(n)
+    while true do
+        local k
+        formatted, k = string.gsub(formatted, "^(-?%d+)(%d%d%d)", "%1 %2")
+        if k == 0 then break end
+    end
+    return formatted
+end
+
+local function getBlockPrice(blockName)
+    if not blockName then return 0, false end
+    if BLOCK_GOLD_PRICES[blockName] ~= nil then
+        return BLOCK_GOLD_PRICES[blockName], true
+    end
+    local lower = string.lower(blockName)
+    for k, v in pairs(BLOCK_GOLD_PRICES) do
+        if string.lower(k) == lower then
+            return v, true
+        end
+    end
+    return 0, false
+end
+
+local function addStroke(instance, color, thickness, transparency)
+    local st = Instance.new("UIStroke")
+    st.Color = color or Theme.Border
+    st.Thickness = thickness or 1
+    st.Transparency = transparency or 0
+    st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    st.Parent = instance
+    return st
+end
+
+local function addCorner(instance, radius)
+    local cr = Instance.new("UICorner")
+    cr.CornerRadius = UDim.new(0, radius or 8)
+    cr.Parent = instance
+    return cr
+end
+
+-- ============================================================================
+-- ПОИСК ТЕКУЩЕГО БАЛАНСА ЗОЛОТА И СТАТИСТИКИ АККАУНТА
+-- ============================================================================
+local function findCurrentGoldBalance()
+    if not LocalPlayer then return 0 end
+
+    local ls = LocalPlayer:FindFirstChild("leaderstats")
+    if ls then
+        for _, name in ipairs({ "Gold", "gold", "Coins", "Cash" }) do
+            local obj = ls:FindFirstChild(name)
+            if obj and obj:IsA("ValueBase") then
+                return parseNumericValue(obj.Value)
+            end
+        end
+        for _, child in ipairs(ls:GetChildren()) do
+            if child:IsA("ValueBase") and string.find(string.lower(child.Name), "gold") then
+                return parseNumericValue(child.Value)
+            end
+        end
+    end
+
+    local dataFolder = LocalPlayer:FindFirstChild("Data")
+    if dataFolder then
+        for _, name in ipairs({ "Gold", "gold", "GoldValue", "PlayerGold" }) do
+            local obj = dataFolder:FindFirstChild(name)
+            if obj and obj:IsA("ValueBase") then
+                return parseNumericValue(obj.Value)
+            end
+        end
+    end
+
+    local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    if pg then
+        for _, gui in ipairs(pg:GetChildren()) do
+            if gui.Name ~= GUI_NAME then
+                local goldLbl = gui:FindFirstChild("GoldDisplay", true)
+                    or gui:FindFirstChild("GoldText", true)
+                    or gui:FindFirstChild("GoldLabel", true)
+                if goldLbl and goldLbl:IsA("TextLabel") and goldLbl.Text ~= "" then
+                    local parsed = parseNumericValue(goldLbl.Text)
+                    if parsed > 0 then
+                        return parsed
+                    end
+                end
+            end
+        end
+    end
+
+    return 0
+end
+
+local function collectAccountStats()
+    local items = {}
+    local totalBlocks = 0
+    local totalFreeBlocks = 0
+    local totalGoldValue = 0
+    local knownTypesCount = 0
+
+    local dataFolder = LocalPlayer and LocalPlayer:FindFirstChild("Data")
+    if dataFolder then
+        for _, child in ipairs(dataFolder:GetChildren()) do
+            if child:IsA("ValueBase") then
+                local rawVal = parseNumericValue(child.Value)
+                if rawVal and rawVal > 0 then
+                    local usedObj = child:FindFirstChild("Used")
+                    local usedVal = (usedObj and parseNumericValue(usedObj.Value)) or 0
+                    local totalCount = math.max(0, math.floor(rawVal))
+                    local freeCount = math.max(0, math.floor(rawVal - usedVal))
+                    local unitGold, isKnown = getBlockPrice(child.Name)
+                    local itemGold = totalCount * unitGold
+
+                    items[#items + 1] = {
+                        name = child.Name,
+                        total = totalCount,
+                        free = freeCount,
+                        used = math.max(0, totalCount - freeCount),
+                        unitGold = unitGold,
+                        totalGold = itemGold,
+                        known = isKnown,
+                    }
+
+                    totalBlocks = totalBlocks + totalCount
+                    totalFreeBlocks = totalFreeBlocks + freeCount
+                    totalGoldValue = totalGoldValue + itemGold
+                    if isKnown then
+                        knownTypesCount = knownTypesCount + 1
+                    end
+                end
+            end
+        end
+    end
+
+    local currentGold = findCurrentGoldBalance()
+
+    return {
+        playerName = LocalPlayer and LocalPlayer.Name or "Unknown",
+        displayName = LocalPlayer and LocalPlayer.DisplayName or "Unknown",
+        userId = LocalPlayer and LocalPlayer.UserId or 0,
+        currentGold = currentGold,
+        totalGoldValue = totalGoldValue,
+        netWorth = currentGold + totalGoldValue,
+        totalBlocks = totalBlocks,
+        totalFreeBlocks = totalFreeBlocks,
+        uniqueTypes = #items,
+        knownTypesCount = knownTypesCount,
+        items = items,
+    }
+end
+
+-- ============================================================================
+-- ПОСТРОЕНИЕ ИНТЕРФЕЙСА
+-- ============================================================================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = GUI_NAME
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+local okParent = pcall(function()
+    screenGui.Parent = CoreGui
+end)
+if not okParent or not screenGui.Parent then
+    screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- Плавающая кнопка открытия/скрытия
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "ToggleStatsBtn"
+toggleBtn.Size = UDim2.new(0, 138, 0, 36)
+toggleBtn.Position = UDim2.new(0, 16, 0.5, -18)
+toggleBtn.BackgroundColor3 = Theme.Panel
+toggleBtn.BorderSizePixel = 0
+toggleBtn.Text = "Профиль и стата"
+toggleBtn.TextColor3 = Theme.Text
+toggleBtn.TextSize = 12
+toggleBtn.Font = Theme.FontBold
+toggleBtn.Active = true
+toggleBtn.Draggable = false
+toggleBtn.ZIndex = 100
+toggleBtn.Parent = screenGui
+addCorner(toggleBtn, 9)
+addStroke(toggleBtn, Theme.Accent, 1.2)
+
+-- Главное окно
+local mainWin = Instance.new("Frame")
+mainWin.Name = "MainStatsWindow"
+mainWin.Size = UDim2.new(0, 500, 0, 505)
+mainWin.Position = UDim2.new(0.5, -250, 0.5, -252)
+mainWin.BackgroundColor3 = Theme.BG
+mainWin.BorderSizePixel = 0
+mainWin.Active = true
+mainWin.Draggable = true
+mainWin.Visible = true
+mainWin.ZIndex = 10
+mainWin.Parent = screenGui
+addCorner(mainWin, 14)
+addStroke(mainWin, Theme.Border, 1.3)
+
+-- Шапка окна
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 44)
+header.BackgroundColor3 = Theme.Panel
+header.BorderSizePixel = 0
+header.ZIndex = 11
+header.Parent = mainWin
+addCorner(header, 14)
+
+local titleLbl = Instance.new("TextLabel")
+titleLbl.Size = UDim2.new(1, -120, 1, 0)
+titleLbl.Position = UDim2.new(0, 16, 0, 0)
+titleLbl.BackgroundTransparency = 1
+titleLbl.Text = "BABFT • Меню аккаунта"
+titleLbl.TextColor3 = Theme.Text
+titleLbl.TextSize = 14
+titleLbl.Font = Theme.FontBold
+titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+titleLbl.ZIndex = 12
+titleLbl.Parent = header
+
+-- Кнопка "Листочки" (копирование в буфер обмена) — нарисована двумя рамками без квадратиков
+local topCopyBtn = Instance.new("TextButton")
+topCopyBtn.Name = "TopCopyBtn"
+topCopyBtn.Size = UDim2.new(0, 28, 0, 28)
+topCopyBtn.Position = UDim2.new(1, -98, 0.5, -14)
+topCopyBtn.BackgroundColor3 = Theme.Elevated
+topCopyBtn.BorderSizePixel = 0
+topCopyBtn.Text = ""
+topCopyBtn.ZIndex = 12
+topCopyBtn.Parent = header
+addCorner(topCopyBtn, 7)
+addStroke(topCopyBtn, Theme.Border, 1)
+
+local backSheet = Instance.new("Frame")
+backSheet.Size = UDim2.new(0, 10, 0, 12)
+backSheet.Position = UDim2.new(0, 7, 0, 6)
+backSheet.BackgroundColor3 = Theme.Elevated
+backSheet.BorderSizePixel = 0
+backSheet.ZIndex = 13
+backSheet.Parent = topCopyBtn
+addCorner(backSheet, 2)
+addStroke(backSheet, Theme.Accent, 1.2)
+
+local frontSheet = Instance.new("Frame")
+frontSheet.Size = UDim2.new(0, 10, 0, 12)
+frontSheet.Position = UDim2.new(0, 11, 0, 10)
+frontSheet.BackgroundColor3 = Theme.Panel
+frontSheet.BorderSizePixel = 0
+frontSheet.ZIndex = 14
+frontSheet.Parent = topCopyBtn
+addCorner(frontSheet, 2)
+addStroke(frontSheet, Theme.Text, 1.2)
+
+-- Кнопка сворачивания "—"
+local hideBtn = Instance.new("TextButton")
+hideBtn.Name = "HideBtn"
+hideBtn.Size = UDim2.new(0, 28, 0, 28)
+hideBtn.Position = UDim2.new(1, -66, 0.5, -14)
+hideBtn.BackgroundColor3 = Theme.Elevated
+hideBtn.BorderSizePixel = 0
+hideBtn.Text = "—"
+hideBtn.TextColor3 = Theme.Text
+hideBtn.TextSize = 13
+hideBtn.Font = Theme.FontBold
+hideBtn.ZIndex = 12
+hideBtn.Parent = header
+addCorner(hideBtn, 7)
+addStroke(hideBtn, Theme.Border, 1)
+
+-- Кнопка полного закрытия — чёткий крестик из двух линий (не зависит от шрифта)
+local closeXBtn = Instance.new("TextButton")
+closeXBtn.Name = "CloseXBtn"
+closeXBtn.Size = UDim2.new(0, 28, 0, 28)
+closeXBtn.Position = UDim2.new(1, -34, 0.5, -14)
+closeXBtn.BackgroundColor3 = Theme.Danger
+closeXBtn.BorderSizePixel = 0
+closeXBtn.Text = ""
+closeXBtn.ZIndex = 12
+closeXBtn.Parent = header
+addCorner(closeXBtn, 7)
+
+local function makeCrossBar(rotationDeg)
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(0, 14, 0, 2)
+    bar.Position = UDim2.new(0.5, -7, 0.5, -1)
+    bar.Rotation = rotationDeg
+    bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    bar.BorderSizePixel = 0
+    bar.ZIndex = 13
+    bar.Parent = closeXBtn
+    addCorner(bar, 1)
+end
+makeCrossBar(45)
+makeCrossBar(-45)
+
+-- Карточка профиля
+local profileCard = Instance.new("Frame")
+profileCard.Name = "ProfileCard"
+profileCard.Size = UDim2.new(1, -24, 0, 74)
+profileCard.Position = UDim2.new(0, 12, 0, 52)
+profileCard.BackgroundColor3 = Theme.Panel
+profileCard.BorderSizePixel = 0
+profileCard.ZIndex = 11
+profileCard.Parent = mainWin
+addCorner(profileCard, 10)
+addStroke(profileCard, Theme.Border, 1)
+
+local avatarFrame = Instance.new("Frame")
+avatarFrame.Size = UDim2.new(0, 54, 0, 54)
+avatarFrame.Position = UDim2.new(0, 10, 0.5, -27)
+avatarFrame.BackgroundColor3 = Theme.Elevated
+avatarFrame.BorderSizePixel = 0
+avatarFrame.ZIndex = 12
+avatarFrame.Parent = profileCard
+addCorner(avatarFrame, 27)
+addStroke(avatarFrame, Theme.Accent, 1.5)
+
+local avatarImg = Instance.new("ImageLabel")
+avatarImg.Size = UDim2.new(1, -4, 1, -4)
+avatarImg.Position = UDim2.new(0, 2, 0, 2)
+avatarImg.BackgroundTransparency = 1
+avatarImg.Image = ""
+avatarImg.ZIndex = 13
+avatarImg.Parent = avatarFrame
+addCorner(avatarImg, 25)
+
+local displayNameLbl = Instance.new("TextLabel")
+displayNameLbl.Size = UDim2.new(1, -180, 0, 22)
+displayNameLbl.Position = UDim2.new(0, 74, 0, 10)
+displayNameLbl.BackgroundTransparency = 1
+displayNameLbl.Text = LocalPlayer and LocalPlayer.DisplayName or "Player"
+displayNameLbl.TextColor3 = Theme.Text
+displayNameLbl.TextSize = 15
+displayNameLbl.Font = Theme.FontBold
+displayNameLbl.TextXAlignment = Enum.TextXAlignment.Left
+displayNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+displayNameLbl.ZIndex = 12
+displayNameLbl.Parent = profileCard
+
+local usernameLbl = Instance.new("TextLabel")
+usernameLbl.Size = UDim2.new(1, -180, 0, 18)
+usernameLbl.Position = UDim2.new(0, 74, 0, 31)
+usernameLbl.BackgroundTransparency = 1
+usernameLbl.Text = string.format("@%s  •  ID: %d", LocalPlayer and LocalPlayer.Name or "unknown", LocalPlayer and LocalPlayer.UserId or 0)
+usernameLbl.TextColor3 = Theme.Muted
+usernameLbl.TextSize = 11
+usernameLbl.Font = Theme.FontRegular
+usernameLbl.TextXAlignment = Enum.TextXAlignment.Left
+usernameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+usernameLbl.ZIndex = 12
+usernameLbl.Parent = profileCard
+
+local subInfoLbl = Instance.new("TextLabel")
+subInfoLbl.Size = UDim2.new(1, -180, 0, 16)
+subInfoLbl.Position = UDim2.new(0, 74, 0, 49)
+subInfoLbl.BackgroundTransparency = 1
+subInfoLbl.Text = "Видов блоков: 0"
+subInfoLbl.TextColor3 = Theme.Accent
+subInfoLbl.TextSize = 11
+subInfoLbl.Font = Theme.FontBold
+subInfoLbl.TextXAlignment = Enum.TextXAlignment.Left
+subInfoLbl.ZIndex = 12
+subInfoLbl.Parent = profileCard
+
+local badgeLbl = Instance.new("TextLabel")
+badgeLbl.Size = UDim2.new(0, 92, 0, 24)
+badgeLbl.Position = UDim2.new(1, -102, 0.5, -12)
+badgeLbl.BackgroundColor3 = Theme.Elevated
+badgeLbl.BorderSizePixel = 0
+badgeLbl.Text = "ONLINE"
+badgeLbl.TextColor3 = Theme.Success
+badgeLbl.TextSize = 10
+badgeLbl.Font = Theme.FontBold
+badgeLbl.ZIndex = 12
+badgeLbl.Parent = profileCard
+addCorner(badgeLbl, 6)
+addStroke(badgeLbl, Theme.Border, 1)
+
+task.spawn(function()
+    if LocalPlayer and LocalPlayer.UserId > 0 then
+        local ok, content = pcall(function()
+            return Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+        end)
+        if ok and content and avatarImg and avatarImg.Parent then
+            avatarImg.Image = content
+        end
+    end
+end)
+
+-- Карточки статистики (2x2)
+local cardsContainer = Instance.new("Frame")
+cardsContainer.Size = UDim2.new(1, -24, 0, 94)
+cardsContainer.Position = UDim2.new(0, 12, 0, 134)
+cardsContainer.BackgroundTransparency = 1
+cardsContainer.ZIndex = 11
+cardsContainer.Parent = mainWin
+
+local function createStatCard(pos, size, titleText, valueColor)
+    local card = Instance.new("Frame")
+    card.Size = size
+    card.Position = pos
+    card.BackgroundColor3 = Theme.Panel
+    card.BorderSizePixel = 0
+    card.ZIndex = 12
+    card.Parent = cardsContainer
+    addCorner(card, 9)
+    addStroke(card, Theme.Border, 1)
+
+    local tLbl = Instance.new("TextLabel")
+    tLbl.Size = UDim2.new(1, -16, 0, 16)
+    tLbl.Position = UDim2.new(0, 10, 0, 6)
+    tLbl.BackgroundTransparency = 1
+    tLbl.Text = titleText
+    tLbl.TextColor3 = Theme.Muted
+    tLbl.TextSize = 10
+    tLbl.Font = Theme.FontRegular
+    tLbl.TextXAlignment = Enum.TextXAlignment.Left
+    tLbl.ZIndex = 13
+    tLbl.Parent = card
+
+    local vLbl = Instance.new("TextLabel")
+    vLbl.Size = UDim2.new(1, -16, 0, 20)
+    vLbl.Position = UDim2.new(0, 10, 0, 22)
+    vLbl.BackgroundTransparency = 1
+    vLbl.Text = "..."
+    vLbl.TextColor3 = valueColor or Theme.Text
+    vLbl.TextSize = 13
+    vLbl.Font = Theme.FontBold
+    vLbl.TextXAlignment = Enum.TextXAlignment.Left
+    vLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    vLbl.ZIndex = 13
+    vLbl.Parent = card
+
+    return vLbl
+end
+
+local cardGoldBalance = createStatCard(UDim2.new(0, 0, 0, 0), UDim2.new(0.5, -5, 0, 44), "ЗОЛОТО НА БАЛАНСЕ", Theme.Gold)
+local cardBlocksGold  = createStatCard(UDim2.new(0.5, 5, 0, 0), UDim2.new(0.5, -5, 0, 44), "СТОИМОСТЬ ВСЕХ БЛОКОВ", Theme.Accent)
+local cardTotalBlocks = createStatCard(UDim2.new(0, 0, 0, 50), UDim2.new(0.5, -5, 0, 44), "ВСЕГО БЛОКОВ (СВОБОДНО)", Theme.Text)
+local cardNetWorth    = createStatCard(UDim2.new(0.5, 5, 0, 50), UDim2.new(0.5, -5, 0, 44), "ОБЩИЙ КАПИТАЛ (ЗОЛОТО + БЛОКИ)", Theme.Success)
+
+-- Поиск и сортировка
+local searchBox = Instance.new("TextBox")
+searchBox.Size = UDim2.new(1, -154, 0, 32)
+searchBox.Position = UDim2.new(0, 12, 0, 236)
+searchBox.BackgroundColor3 = Theme.Elevated
+searchBox.BorderSizePixel = 0
+searchBox.PlaceholderText = "Поиск блока по названию..."
+searchBox.PlaceholderColor3 = Theme.Muted
+searchBox.Text = ""
+searchBox.TextColor3 = Theme.Text
+searchBox.TextSize = 12
+searchBox.Font = Theme.FontRegular
+searchBox.ClearTextOnFocus = false
+searchBox.ZIndex = 11
+searchBox.Parent = mainWin
+addCorner(searchBox, 7)
+addStroke(searchBox, Theme.Border, 1)
+
+local sbPad = Instance.new("UIPadding")
+sbPad.PaddingLeft = UDim.new(0, 10)
+sbPad.Parent = searchBox
+
+local sortMode = "gold"
+local sortBtn = Instance.new("TextButton")
+sortBtn.Size = UDim2.new(0, 124, 0, 32)
+sortBtn.Position = UDim2.new(1, -136, 0, 236)
+sortBtn.BackgroundColor3 = Theme.Accent
+sortBtn.BorderSizePixel = 0
+sortBtn.Text = "Сорт: Золото"
+sortBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+sortBtn.TextSize = 11
+sortBtn.Font = Theme.FontBold
+sortBtn.ZIndex = 11
+sortBtn.Parent = mainWin
+addCorner(sortBtn, 7)
+
+-- Заголовки столбцов
+local tableHeader = Instance.new("Frame")
+tableHeader.Size = UDim2.new(1, -24, 0, 20)
+tableHeader.Position = UDim2.new(0, 12, 0, 274)
+tableHeader.BackgroundTransparency = 1
+tableHeader.ZIndex = 11
+tableHeader.Parent = mainWin
+
+local function makeColHeader(text, pos, size, align)
+    local l = Instance.new("TextLabel")
+    l.Size = size
+    l.Position = pos
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = Theme.Muted
+    l.TextSize = 10
+    l.Font = Theme.FontBold
+    l.TextXAlignment = align
+    l.ZIndex = 12
+    l.Parent = tableHeader
+end
+
+makeColHeader("БЛОК", UDim2.new(0, 8, 0, 0), UDim2.new(0.45, -8, 1, 0), Enum.TextXAlignment.Left)
+makeColHeader("КОЛ-ВО (СВОБ.)", UDim2.new(0.45, 0, 0, 0), UDim2.new(0.27, 0, 1, 0), Enum.TextXAlignment.Center)
+makeColHeader("СТОИМОСТЬ", UDim2.new(0.72, 0, 0, 0), UDim2.new(0.28, -8, 1, 0), Enum.TextXAlignment.Right)
+
+-- Прокручиваемый список блоков
+local listScroll = Instance.new("ScrollingFrame")
+listScroll.Size = UDim2.new(1, -24, 1, -374)
+listScroll.Position = UDim2.new(0, 12, 0, 296)
+listScroll.BackgroundColor3 = Theme.Panel
+listScroll.BorderSizePixel = 0
+listScroll.ScrollBarThickness = 4
+listScroll.ScrollBarImageColor3 = Theme.Accent
+listScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+listScroll.ZIndex = 11
+listScroll.Parent = mainWin
+addCorner(listScroll, 9)
+addStroke(listScroll, Theme.Border, 1)
+
+local uiList = Instance.new("UIListLayout")
+uiList.Padding = UDim.new(0, 4)
+uiList.SortOrder = Enum.SortOrder.LayoutOrder
+uiList.Parent = listScroll
+
+local uiPad = Instance.new("UIPadding")
+uiPad.PaddingTop = UDim.new(0, 6)
+uiPad.PaddingBottom = UDim.new(0, 6)
+uiPad.PaddingLeft = UDim.new(0, 6)
+uiPad.PaddingRight = UDim.new(0, 6)
+uiPad.Parent = listScroll
+
+-- Нижняя кнопка только "Копировать отчёт" (кнопка закрытия убрана)
+local copyBtn = Instance.new("TextButton")
+copyBtn.Size = UDim2.new(1, -24, 0, 34)
+copyBtn.Position = UDim2.new(0, 12, 1, -44)
+copyBtn.BackgroundColor3 = Theme.Elevated
+copyBtn.BorderSizePixel = 0
+copyBtn.Text = "Копировать отчёт"
+copyBtn.TextColor3 = Theme.Text
+copyBtn.TextSize = 12
+copyBtn.Font = Theme.FontBold
+copyBtn.ZIndex = 12
+copyBtn.Parent = mainWin
+addCorner(copyBtn, 8)
+addStroke(copyBtn, Theme.Border, 1)
+
+-- Маленькая стрелочка изменения размера без фона в правом нижнем углу
+local resizeHandle = Instance.new("TextButton")
+resizeHandle.Name = "ResizeHandle"
+resizeHandle.Size = UDim2.new(0, 16, 0, 16)
+resizeHandle.Position = UDim2.new(1, -15, 1, -15)
+resizeHandle.BackgroundTransparency = 1
+resizeHandle.BorderSizePixel = 0
+resizeHandle.Text = "↘"
+resizeHandle.TextColor3 = Theme.Muted
+resizeHandle.TextSize = 11
+resizeHandle.Font = Theme.FontBold
+resizeHandle.ZIndex = 25
+resizeHandle.Parent = mainWin
+
+-- ============================================================================
+-- ЛОГИКА, RESIZE, УМНЫЙ DRAG КНОПКИ И ВЫГРУЗКА
+-- ============================================================================
+local currentStats = nil
+local isDestroyed = false
+local connections = {}
+
+local function trackConn(conn)
+    connections[#connections + 1] = conn
+    return conn
+end
+
+local function renderStats()
+    if isDestroyed then return end
+
+    for _, child in ipairs(listScroll:GetChildren()) do
+        if child:IsA("Frame") then
+            child:Destroy()
+        end
+    end
+
+    currentStats = collectAccountStats()
+
+    displayNameLbl.Text = currentStats.displayName
+    usernameLbl.Text = string.format("@%s  •  ID: %d", currentStats.playerName, currentStats.userId)
+    subInfoLbl.Text = string.format("Видов блоков: %d  •  Свободно: %s", currentStats.uniqueTypes, formatNumber(currentStats.totalFreeBlocks))
+
+    cardGoldBalance.Text = formatNumber(currentStats.currentGold) .. " G"
+    cardBlocksGold.Text = formatNumber(currentStats.totalGoldValue) .. " G"
+    cardTotalBlocks.Text = string.format("%s (%s)", formatNumber(currentStats.totalBlocks), formatNumber(currentStats.totalFreeBlocks))
+    cardNetWorth.Text = formatNumber(currentStats.netWorth) .. " G"
+
+    local query = string.lower(searchBox.Text or "")
+    local filtered = {}
+
+    for _, item in ipairs(currentStats.items) do
+        if query == "" or string.find(string.lower(item.name), query, 1, true) then
+            filtered[#filtered + 1] = item
+        end
+    end
+
+    table.sort(filtered, function(a, b)
+        if sortMode == "count" then
+            if a.total ~= b.total then return a.total > b.total end
+            return string.lower(a.name) < string.lower(b.name)
+        elseif sortMode == "name" then
+            return string.lower(a.name) < string.lower(b.name)
+        else
+            if a.totalGold ~= b.totalGold then return a.totalGold > b.totalGold end
+            return a.total > b.total
+        end
+    end)
+
+    for idx, item in ipairs(filtered) do
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, -6, 0, 30)
+        row.BackgroundColor3 = Theme.Elevated
+        row.BorderSizePixel = 0
+        row.LayoutOrder = idx
+        row.ZIndex = 12
+        row.Parent = listScroll
+        addCorner(row, 6)
+
+        trackConn(row.MouseEnter:Connect(function()
+            row.BackgroundColor3 = Theme.RowHover
+        end))
+        trackConn(row.MouseLeave:Connect(function()
+            row.BackgroundColor3 = Theme.Elevated
+        end))
+
+        local nameLbl = Instance.new("TextLabel")
+        nameLbl.Size = UDim2.new(0.45, -8, 1, 0)
+        nameLbl.Position = UDim2.new(0, 8, 0, 0)
+        nameLbl.BackgroundTransparency = 1
+        nameLbl.Text = item.name
+        nameLbl.TextColor3 = Theme.Text
+        nameLbl.TextSize = 11
+        nameLbl.Font = Theme.FontBold
+        nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+        nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+        nameLbl.ZIndex = 13
+        nameLbl.Parent = row
+
+        local cntLbl = Instance.new("TextLabel")
+        cntLbl.Size = UDim2.new(0.27, 0, 1, 0)
+        cntLbl.Position = UDim2.new(0.45, 0, 0, 0)
+        cntLbl.BackgroundTransparency = 1
+        cntLbl.Text = string.format("x%s (%s)", formatNumber(item.total), formatNumber(item.free))
+        cntLbl.TextColor3 = Theme.Muted
+        cntLbl.TextSize = 11
+        cntLbl.Font = Theme.FontRegular
+        cntLbl.ZIndex = 13
+        cntLbl.Parent = row
+
+        local goldLbl = Instance.new("TextLabel")
+        goldLbl.Size = UDim2.new(0.28, -8, 1, 0)
+        goldLbl.Position = UDim2.new(0.72, 0, 0, 0)
+        goldLbl.BackgroundTransparency = 1
+        goldLbl.Text = (item.known and "" or "~") .. formatNumber(item.totalGold) .. " G"
+        goldLbl.TextColor3 = item.known and Theme.Gold or Theme.Muted
+        goldLbl.TextSize = 11
+        goldLbl.Font = Theme.FontBold
+        goldLbl.TextXAlignment = Enum.TextXAlignment.Right
+        goldLbl.ZIndex = 13
+        goldLbl.Parent = row
+    end
+
+    task.defer(function()
+        if not isDestroyed and listScroll and listScroll.Parent then
+            listScroll.CanvasSize = UDim2.new(0, 0, 0, uiList.AbsoluteContentSize.Y + 14)
+        end
+    end)
+end
+
+-- Автообновление баланса золота
+task.spawn(function()
+    if not LocalPlayer then return end
+    local ls = LocalPlayer:FindFirstChild("leaderstats") or LocalPlayer:WaitForChild("leaderstats", 5)
+    if ls and not isDestroyed then
+        local goldObj = ls:FindFirstChild("Gold") or ls:FindFirstChild("gold") or ls:WaitForChild("Gold", 5)
+        if goldObj and goldObj:IsA("ValueBase") and not isDestroyed then
+            trackConn(goldObj.Changed:Connect(function()
+                if not isDestroyed then
+                    local g = parseNumericValue(goldObj.Value)
+                    cardGoldBalance.Text = formatNumber(g) .. " G"
+                    if currentStats then
+                        currentStats.currentGold = g
+                        currentStats.netWorth = g + currentStats.totalGoldValue
+                        cardNetWorth.Text = formatNumber(currentStats.netWorth) .. " G"
+                    end
+                end
+            end))
+        end
+    end
+end)
+
+-- Логика перетаскивания окна за уголок (Resize)
+local resizing = false
+local resizeStartPos = Vector2.zero
+local resizeStartSize = Vector2.zero
+local MIN_WIDTH, MIN_HEIGHT = 400, 360
+local MAX_WIDTH, MAX_HEIGHT = 820, 720
+
+trackConn(resizeHandle.MouseEnter:Connect(function()
+    resizeHandle.TextColor3 = Theme.Accent
+end))
+trackConn(resizeHandle.MouseLeave:Connect(function()
+    if not resizing then
+        resizeHandle.TextColor3 = Theme.Muted
+    end
+end))
+
+trackConn(resizeHandle.InputBegan:Connect(function(input)
+    if isDestroyed then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        resizing = true
+        resizeHandle.TextColor3 = Theme.Accent
+        mainWin.Draggable = false
+        resizeStartPos = Vector2.new(input.Position.X, input.Position.Y)
+        resizeStartSize = Vector2.new(mainWin.AbsoluteSize.X, mainWin.AbsoluteSize.Y)
+    end
+end))
+
+trackConn(UserInputService.InputChanged:Connect(function(input)
+    if isDestroyed or not resizing then return end
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        local delta = Vector2.new(input.Position.X, input.Position.Y) - resizeStartPos
+        local newW = math.clamp(resizeStartSize.X + delta.X, MIN_WIDTH, MAX_WIDTH)
+        local newH = math.clamp(resizeStartSize.Y + delta.Y, MIN_HEIGHT, MAX_HEIGHT)
+        mainWin.Size = UDim2.new(0, newW, 0, newH)
+    end
+end))
+
+trackConn(UserInputService.InputEnded:Connect(function(input)
+    if resizing and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+        resizing = false
+        resizeHandle.TextColor3 = Theme.Muted
+        mainWin.Draggable = true
+    end
+end))
+
+-- Умное перетаскивание плавающей кнопки
+local btnDragging = false
+local btnMoved = false
+local btnStartInput = Vector2.zero
+local btnStartPos = UDim2.new()
+local DRAG_THRESHOLD = 6
+
+local function toggleWindow()
+    if isDestroyed or not mainWin or not mainWin.Parent then return end
+    mainWin.Visible = not mainWin.Visible
+    if mainWin.Visible then
+        renderStats()
+    end
+end
+
+trackConn(toggleBtn.InputBegan:Connect(function(input)
+    if isDestroyed then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        btnDragging = true
+        btnMoved = false
+        btnStartInput = Vector2.new(input.Position.X, input.Position.Y)
+        btnStartPos = toggleBtn.Position
+    end
+end))
+
+trackConn(UserInputService.InputChanged:Connect(function(input)
+    if isDestroyed or not btnDragging then return end
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        local delta = Vector2.new(input.Position.X, input.Position.Y) - btnStartInput
+        if delta.Magnitude > DRAG_THRESHOLD then
+            btnMoved = true
+        end
+        if btnMoved then
+            toggleBtn.Position = UDim2.new(
+                btnStartPos.X.Scale,
+                btnStartPos.X.Offset + delta.X,
+                btnStartPos.Y.Scale,
+                btnStartPos.Y.Offset + delta.Y
+            )
+        end
+    end
+end))
+
+trackConn(UserInputService.InputEnded:Connect(function(input)
+    if not btnDragging then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        local wasDrag = btnMoved
+        btnDragging = false
+        btnMoved = false
+        if not wasDrag then
+            toggleWindow()
+        end
+    end
+end))
+
+trackConn(searchBox:GetPropertyChangedSignal("Text"):Connect(renderStats))
+
+trackConn(sortBtn.MouseButton1Click:Connect(function()
+    if sortMode == "gold" then
+        sortMode = "count"
+        sortBtn.Text = "Сорт: Кол-во"
+    elseif sortMode == "count" then
+        sortMode = "name"
+        sortBtn.Text = "Сорт: Имя"
+    else
+        sortMode = "gold"
+        sortBtn.Text = "Сорт: Золото"
+    end
+    renderStats()
+end))
+
+local function copyReportToClipboard()
+    if not currentStats then
+        currentStats = collectAccountStats()
+    end
+
+    local lines = {
+        "=== BABFT Профиль и статистика ===",
+        string.format("Аккаунт: %s (@%s, ID: %d)", currentStats.displayName, currentStats.playerName, currentStats.userId),
+        "Золото на балансе: " .. formatNumber(currentStats.currentGold) .. " G",
+        "Стоимость всех блоков: " .. formatNumber(currentStats.totalGoldValue) .. " G",
+        "Общий капитал: " .. formatNumber(currentStats.netWorth) .. " G",
+        "Всего блоков: " .. formatNumber(currentStats.totalBlocks) .. " (Свободно: " .. formatNumber(currentStats.totalFreeBlocks) .. ")",
+        "Уникальных видов блоков: " .. tostring(currentStats.uniqueTypes),
+        "----------------------------------",
+    }
+
+    for _, item in ipairs(currentStats.items) do
+        lines[#lines + 1] = string.format(
+            "%s — %d шт. (своб.: %d) = %s%d G",
+            item.name,
+            item.total,
+            item.free,
+            item.known and "" or "~",
+            item.totalGold
+        )
+    end
+
+    local ok = pcall(function()
+        if setclipboard then
+            setclipboard(table.concat(lines, "\n"))
+        else
+            error("no clipboard")
+        end
+    end)
+
+    copyBtn.Text = ok and "Скопировано!" or "Буфер недоступен"
+    task.delay(2, function()
+        if not isDestroyed and copyBtn and copyBtn.Parent then
+            copyBtn.Text = "Копировать отчёт"
+        end
+    end)
+end
+
+trackConn(topCopyBtn.MouseButton1Click:Connect(copyReportToClipboard))
+trackConn(copyBtn.MouseButton1Click:Connect(copyReportToClipboard))
+
+local function destroyScriptCompletely()
+    if isDestroyed then return end
+    isDestroyed = true
+    for _, conn in ipairs(connections) do
+        pcall(function()
+            conn:Disconnect()
+        end)
+    end
+    table.clear(connections)
+    if screenGui and screenGui.Parent then
+        screenGui:Destroy()
+    end
+end
+
+trackConn(hideBtn.MouseButton1Click:Connect(function()
+    mainWin.Visible = false
+end))
+trackConn(closeXBtn.MouseButton1Click:Connect(destroyScriptCompletely))
+
+trackConn(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if not isDestroyed and not gameProcessed and input.KeyCode == Enum.KeyCode.RightShift then
+        toggleWindow()
+    end
+end))
+
+renderStats()
