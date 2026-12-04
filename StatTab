@@ -1,5 +1,5 @@
 -- ============================================================================
--- STANDALONE BABFT ACCOUNT STATS SCRIPT (V5 - CLEAN ICONS + NO BOTTOM CLOSE + TRANSPARENT RESIZE)
+-- STANDALONE BABFT ACCOUNT STATS SCRIPT (V6 - TOTAL BLOCKS ONLY)
 -- Горячая клавиша открытия/скрытия: RightShift
 -- ============================================================================
 
@@ -8,7 +8,7 @@ local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 
-local GUI_NAME = "BABFT_Standalone_AccountStats_V5"
+local GUI_NAME = "BABFT_Standalone_AccountStats_V6"
 
 local function cleanupOldGui()
     pcall(function()
@@ -260,7 +260,6 @@ end
 local function collectAccountStats()
     local items = {}
     local totalBlocks = 0
-    local totalFreeBlocks = 0
     local totalGoldValue = 0
     local knownTypesCount = 0
 
@@ -270,25 +269,19 @@ local function collectAccountStats()
             if child:IsA("ValueBase") then
                 local rawVal = parseNumericValue(child.Value)
                 if rawVal and rawVal > 0 then
-                    local usedObj = child:FindFirstChild("Used")
-                    local usedVal = (usedObj and parseNumericValue(usedObj.Value)) or 0
                     local totalCount = math.max(0, math.floor(rawVal))
-                    local freeCount = math.max(0, math.floor(rawVal - usedVal))
                     local unitGold, isKnown = getBlockPrice(child.Name)
                     local itemGold = totalCount * unitGold
 
                     items[#items + 1] = {
                         name = child.Name,
                         total = totalCount,
-                        free = freeCount,
-                        used = math.max(0, totalCount - freeCount),
                         unitGold = unitGold,
                         totalGold = itemGold,
                         known = isKnown,
                     }
 
                     totalBlocks = totalBlocks + totalCount
-                    totalFreeBlocks = totalFreeBlocks + freeCount
                     totalGoldValue = totalGoldValue + itemGold
                     if isKnown then
                         knownTypesCount = knownTypesCount + 1
@@ -308,7 +301,6 @@ local function collectAccountStats()
         totalGoldValue = totalGoldValue,
         netWorth = currentGold + totalGoldValue,
         totalBlocks = totalBlocks,
-        totalFreeBlocks = totalFreeBlocks,
         uniqueTypes = #items,
         knownTypesCount = knownTypesCount,
         items = items,
@@ -337,7 +329,7 @@ toggleBtn.Size = UDim2.new(0, 138, 0, 36)
 toggleBtn.Position = UDim2.new(0, 16, 0.5, -18)
 toggleBtn.BackgroundColor3 = Theme.Panel
 toggleBtn.BorderSizePixel = 0
-toggleBtn.Text = "Профиль и стата"
+toggleBtn.Text = "Statistics 📊"
 toggleBtn.TextColor3 = Theme.Text
 toggleBtn.TextSize = 12
 toggleBtn.Font = Theme.FontBold
@@ -384,7 +376,7 @@ titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 titleLbl.ZIndex = 12
 titleLbl.Parent = header
 
--- Кнопка "Листочки" (копирование в буфер обмена) — нарисована двумя рамками без квадратиков
+-- Кнопка "Листочки" (копирование в буфер обмена)
 local topCopyBtn = Instance.new("TextButton")
 topCopyBtn.Name = "TopCopyBtn"
 topCopyBtn.Size = UDim2.new(0, 28, 0, 28)
@@ -433,7 +425,7 @@ hideBtn.Parent = header
 addCorner(hideBtn, 7)
 addStroke(hideBtn, Theme.Border, 1)
 
--- Кнопка полного закрытия — чёткий крестик из двух линий (не зависит от шрифта)
+-- Кнопка полного закрытия — крестик
 local closeXBtn = Instance.new("TextButton")
 closeXBtn.Name = "CloseXBtn"
 closeXBtn.Size = UDim2.new(0, 28, 0, 28)
@@ -602,7 +594,7 @@ end
 
 local cardGoldBalance = createStatCard(UDim2.new(0, 0, 0, 0), UDim2.new(0.5, -5, 0, 44), "ЗОЛОТО НА БАЛАНСЕ", Theme.Gold)
 local cardBlocksGold  = createStatCard(UDim2.new(0.5, 5, 0, 0), UDim2.new(0.5, -5, 0, 44), "СТОИМОСТЬ ВСЕХ БЛОКОВ", Theme.Accent)
-local cardTotalBlocks = createStatCard(UDim2.new(0, 0, 0, 50), UDim2.new(0.5, -5, 0, 44), "ВСЕГО БЛОКОВ (СВОБОДНО)", Theme.Text)
+local cardTotalBlocks = createStatCard(UDim2.new(0, 0, 0, 50), UDim2.new(0.5, -5, 0, 44), "ВСЕГО БЛОКОВ", Theme.Text)
 local cardNetWorth    = createStatCard(UDim2.new(0.5, 5, 0, 50), UDim2.new(0.5, -5, 0, 44), "ОБЩИЙ КАПИТАЛ (ЗОЛОТО + БЛОКИ)", Theme.Success)
 
 -- Поиск и сортировка
@@ -664,7 +656,7 @@ local function makeColHeader(text, pos, size, align)
 end
 
 makeColHeader("БЛОК", UDim2.new(0, 8, 0, 0), UDim2.new(0.45, -8, 1, 0), Enum.TextXAlignment.Left)
-makeColHeader("КОЛ-ВО (СВОБ.)", UDim2.new(0.45, 0, 0, 0), UDim2.new(0.27, 0, 1, 0), Enum.TextXAlignment.Center)
+makeColHeader("КОЛИЧЕСТВО", UDim2.new(0.45, 0, 0, 0), UDim2.new(0.27, 0, 1, 0), Enum.TextXAlignment.Center)
 makeColHeader("СТОИМОСТЬ", UDim2.new(0.72, 0, 0, 0), UDim2.new(0.28, -8, 1, 0), Enum.TextXAlignment.Right)
 
 -- Прокручиваемый список блоков
@@ -693,7 +685,7 @@ uiPad.PaddingLeft = UDim.new(0, 6)
 uiPad.PaddingRight = UDim.new(0, 6)
 uiPad.Parent = listScroll
 
--- Нижняя кнопка только "Копировать отчёт" (кнопка закрытия убрана)
+-- Нижняя кнопка "Копировать отчёт"
 local copyBtn = Instance.new("TextButton")
 copyBtn.Size = UDim2.new(1, -24, 0, 34)
 copyBtn.Position = UDim2.new(0, 12, 1, -44)
@@ -747,11 +739,11 @@ local function renderStats()
 
     displayNameLbl.Text = currentStats.displayName
     usernameLbl.Text = string.format("@%s  •  ID: %d", currentStats.playerName, currentStats.userId)
-    subInfoLbl.Text = string.format("Видов блоков: %d  •  Свободно: %s", currentStats.uniqueTypes, formatNumber(currentStats.totalFreeBlocks))
+    subInfoLbl.Text = string.format("Видов блоков: %d", currentStats.uniqueTypes)
 
     cardGoldBalance.Text = formatNumber(currentStats.currentGold) .. " G"
     cardBlocksGold.Text = formatNumber(currentStats.totalGoldValue) .. " G"
-    cardTotalBlocks.Text = string.format("%s (%s)", formatNumber(currentStats.totalBlocks), formatNumber(currentStats.totalFreeBlocks))
+    cardTotalBlocks.Text = formatNumber(currentStats.totalBlocks)
     cardNetWorth.Text = formatNumber(currentStats.netWorth) .. " G"
 
     local query = string.lower(searchBox.Text or "")
@@ -809,7 +801,7 @@ local function renderStats()
         cntLbl.Size = UDim2.new(0.27, 0, 1, 0)
         cntLbl.Position = UDim2.new(0.45, 0, 0, 0)
         cntLbl.BackgroundTransparency = 1
-        cntLbl.Text = string.format("x%s (%s)", formatNumber(item.total), formatNumber(item.free))
+        cntLbl.Text = "x" .. formatNumber(item.total)
         cntLbl.TextColor3 = Theme.Muted
         cntLbl.TextSize = 11
         cntLbl.Font = Theme.FontRegular
@@ -985,17 +977,16 @@ local function copyReportToClipboard()
         "Золото на балансе: " .. formatNumber(currentStats.currentGold) .. " G",
         "Стоимость всех блоков: " .. formatNumber(currentStats.totalGoldValue) .. " G",
         "Общий капитал: " .. formatNumber(currentStats.netWorth) .. " G",
-        "Всего блоков: " .. formatNumber(currentStats.totalBlocks) .. " (Свободно: " .. formatNumber(currentStats.totalFreeBlocks) .. ")",
+        "Всего блоков: " .. formatNumber(currentStats.totalBlocks),
         "Уникальных видов блоков: " .. tostring(currentStats.uniqueTypes),
         "----------------------------------",
     }
 
     for _, item in ipairs(currentStats.items) do
         lines[#lines + 1] = string.format(
-            "%s — %d шт. (своб.: %d) = %s%d G",
+            "%s — %d шт. = %s%d G",
             item.name,
             item.total,
-            item.free,
             item.known and "" or "~",
             item.totalGold
         )
