@@ -1,5 +1,5 @@
 -- ============================================================================
--- STANDALONE BABFT AUTOFARM SCRIPT (STATS TAB + TELEGRAM / DISCORD WEBHOOKS)
+-- STANDALONE BABFT AUTOFARM SCRIPT (WORKSPACE CONFIG + RU/EN SWITCH + CLEAN UI)
 -- Горячая клавиша открытия/скрытия меню: RightShift
 -- ============================================================================
 
@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 
 local LocalPlayer = Players.LocalPlayer or Players:WaitForChild("LocalPlayer", 30)
 local GUI_NAME = "BABFT_Standalone_AutoFarm_UI"
+local CONFIG_FOLDER_NAME = "BABFT_AutoFarm_Config"
 
 local function cleanupOldGuiAndPlatforms()
 	pcall(function()
@@ -42,6 +43,7 @@ cleanupOldGuiAndPlatforms()
 -- ============================================================================
 local Config = {
 	Enabled = false,
+	Language = "RU",              -- "RU" | "EN"
 	MoveMode = "Flight",          -- "Flight" | "Teleport"
 	GetGoldBlock = true,          -- true = до голд-блока/сундука + ресет | false = до 8200 + ресет
 	AntiAFK = true,               -- защита от кика за 20 минут АФК
@@ -83,8 +85,243 @@ local Stats = {
 	KicksCount = 0,
 	LastKickReason = "Нет",
 	SessionStartTime = os.time(),
-	Status = "Остановлен",
+	StatusKey = "stopped",
+	StatusArg = nil,
 }
+
+-- ============================================================================
+-- СОХРАНЕНИЕ И ЗАГРУЗКА НАСТРОЕК В ПАПКЕ WORKSPACE
+-- ============================================================================
+local function ensureConfigFolder()
+	local folder = Workspace:FindFirstChild(CONFIG_FOLDER_NAME)
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = CONFIG_FOLDER_NAME
+		folder.Parent = Workspace
+	end
+	return folder
+end
+
+local function setOrCreateValue(folder, className, name, value)
+	local inst = folder:FindFirstChild(name)
+	if inst and not inst:IsA(className) then
+		inst:Destroy()
+		inst = nil
+	end
+	if not inst then
+		inst = Instance.new(className)
+		inst.Name = name
+		inst.Parent = folder
+	end
+	inst.Value = value
+	return inst
+end
+
+local function saveConfigToWorkspace()
+	pcall(function()
+		local folder = ensureConfigFolder()
+		setOrCreateValue(folder, "StringValue", "Language", tostring(Config.Language))
+		setOrCreateValue(folder, "StringValue", "MoveMode", tostring(Config.MoveMode))
+		setOrCreateValue(folder, "BoolValue", "GetGoldBlock", not not Config.GetGoldBlock)
+		setOrCreateValue(folder, "BoolValue", "AntiAFK", not not Config.AntiAFK)
+		setOrCreateValue(folder, "BoolValue", "AutoReconnect", not not Config.AutoReconnect)
+		setOrCreateValue(folder, "NumberValue", "FlightSpeed", tonumber(Config.FlightSpeed) or 250)
+		setOrCreateValue(folder, "NumberValue", "TeleportSpeed", tonumber(Config.TeleportSpeed) or 50)
+		setOrCreateValue(folder, "NumberValue", "CycleCooldown", tonumber(Config.CycleCooldown) or 1.5)
+		setOrCreateValue(folder, "BoolValue", "StatsTabOpen", not not Config.StatsTabOpen)
+		setOrCreateValue(folder, "BoolValue", "NotifyEnabled", not not Config.NotifyEnabled)
+		setOrCreateValue(folder, "NumberValue", "NotifyIntervalMin", tonumber(Config.NotifyIntervalMin) or 5)
+		setOrCreateValue(folder, "StringValue", "DiscordWebhook", tostring(Config.DiscordWebhook or ""))
+		setOrCreateValue(folder, "StringValue", "TelegramToken", tostring(Config.TelegramToken or ""))
+		setOrCreateValue(folder, "StringValue", "TelegramChatId", tostring(Config.TelegramChatId or ""))
+	end)
+end
+
+local function loadConfigFromWorkspace()
+	pcall(function()
+		local folder = ensureConfigFolder()
+
+		local lang = folder:FindFirstChild("Language")
+		if lang and lang:IsA("StringValue") and (lang.Value == "RU" or lang.Value == "EN") then
+			Config.Language = lang.Value
+		end
+
+		local mode = folder:FindFirstChild("MoveMode")
+		if mode and mode:IsA("StringValue") and (mode.Value == "Flight" or mode.Value == "Teleport") then
+			Config.MoveMode = mode.Value
+		end
+
+		local goldBlock = folder:FindFirstChild("GetGoldBlock")
+		if goldBlock and goldBlock:IsA("BoolValue") then
+			Config.GetGoldBlock = goldBlock.Value
+		end
+
+		local antiAfk = folder:FindFirstChild("AntiAFK")
+		if antiAfk and antiAfk:IsA("BoolValue") then
+			Config.AntiAFK = antiAfk.Value
+		end
+
+		local autoRec = folder:FindFirstChild("AutoReconnect")
+		if autoRec and autoRec:IsA("BoolValue") then
+			Config.AutoReconnect = autoRec.Value
+		end
+
+		local fSpeed = folder:FindFirstChild("FlightSpeed")
+		if fSpeed and (fSpeed:IsA("NumberValue") or fSpeed:IsA("IntValue")) then
+			Config.FlightSpeed = math.clamp(tonumber(fSpeed.Value) or Config.FlightSpeed, Config.MinFlightSpeed, Config.MaxFlightSpeed)
+		end
+
+		local tSpeed = folder:FindFirstChild("TeleportSpeed")
+		if tSpeed and (tSpeed:IsA("NumberValue") or tSpeed:IsA("IntValue")) then
+			Config.TeleportSpeed = math.clamp(tonumber(tSpeed.Value) or Config.TeleportSpeed, Config.MinTeleportSpeed, Config.MaxTeleportSpeed)
+		end
+
+		local cd = folder:FindFirstChild("CycleCooldown")
+		if cd and (cd:IsA("NumberValue") or cd:IsA("IntValue")) then
+			Config.CycleCooldown = math.clamp(tonumber(cd.Value) or Config.CycleCooldown, Config.MinCooldown, Config.MaxCooldown)
+		end
+
+		local tabOpen = folder:FindFirstChild("StatsTabOpen")
+		if tabOpen and tabOpen:IsA("BoolValue") then
+			Config.StatsTabOpen = tabOpen.Value
+		end
+
+		local notifEn = folder:FindFirstChild("NotifyEnabled")
+		if notifEn and notifEn:IsA("BoolValue") then
+			Config.NotifyEnabled = notifEn.Value
+		end
+
+		local notifInt = folder:FindFirstChild("NotifyIntervalMin")
+		if notifInt and (notifInt:IsA("NumberValue") or notifInt:IsA("IntValue")) then
+			Config.NotifyIntervalMin = math.clamp(tonumber(notifInt.Value) or Config.NotifyIntervalMin, Config.MinNotifyInterval, Config.MaxNotifyInterval)
+		end
+
+		local dWeb = folder:FindFirstChild("DiscordWebhook")
+		if dWeb and dWeb:IsA("StringValue") then
+			Config.DiscordWebhook = dWeb.Value
+		end
+
+		local tgTok = folder:FindFirstChild("TelegramToken")
+		if tgTok and tgTok:IsA("StringValue") then
+			Config.TelegramToken = tgTok.Value
+		end
+
+		local tgChat = folder:FindFirstChild("TelegramChatId")
+		if tgChat and tgChat:IsA("StringValue") then
+			Config.TelegramChatId = tgChat.Value
+		end
+	end)
+end
+
+loadConfigFromWorkspace()
+saveConfigToWorkspace()
+
+-- ============================================================================
+-- ЛОКАЛИЗАЦИЯ (RU / EN)
+-- ============================================================================
+local Locale = {
+	RU = {
+		toggle_btn = "BABFT AutoFarm",
+		title = "BABFT • AutoFarm",
+		stats_open = "Стата ◀",
+		stats_closed = "Стата ▶",
+		drawer_title = "Статистика и уведомления",
+		live_stats = "В работе: %s  •  Баланс: %s G\nКиков: %d (%s)\nСлед. отчёт: %s",
+		off_word = "Выкл",
+		no_kick = "Нет",
+		notify_toggle = "Отправка отчётов",
+		interval_label = "Интервал (мин)",
+		interval_unit = "м",
+		discord_ph = "Discord Webhook URL (https://discord.com/api/webhooks/...)",
+		tg_token_ph = "Telegram Bot Token (123456:ABC-DEF...)",
+		tg_chat_ph = "Telegram Chat ID (например: 123456789)",
+		notify_hint = "Вставьте Webhook или TG Token + Chat ID",
+		sending_test = "Отправка тестового отчёта...",
+		report_sent = "Отчёт отправлен (%s)",
+		test_btn = "ОТПРАВИТЬ ТЕСТОВЫЙ ОТЧЁТ",
+		counters = "Заходов: %d  •  Заработано: %s G",
+		mode_label = "Тип фарма",
+		flight_speed = "Скорость полёта",
+		tp_speed = "Скорость ТП",
+		gold_block = "Блок золота",
+		gold_on = "ON (БРАТЬ)",
+		gold_off = "OFF (ПРОПУСК)",
+		cooldown = "Пауза круга (сек)",
+		sec_unit = "с",
+		antiafk = "Анти-АФК (20 мин)",
+		autoreconnect = "Авто-реконнект",
+		start_btn = "ЗАПУСТИТЬ AUTOFARM",
+		stop_btn = "ОСТАНОВИТЬ AUTOFARM",
+		status_prefix = "Статус: ",
+		st_stopped = "Остановлен",
+		st_starting = "Запуск цикла...",
+		st_waiting_respawn = "Ожидание респавна...",
+		st_stage_buff = "Этап %d/%d (Teleport • бафф)",
+		st_stage = "Этап %d/%d (%s)",
+		st_finish_reset = "Завершение круга -> ресет...",
+		st_waiting_char = "Ожидание нового персонажа...",
+		st_recovering = "Восстановление после ресета...",
+		err_no_target = "Не указан Webhook или TG Token/Chat ID",
+		err_send = "Ошибка отправки (проверьте токен/вебхук)",
+		ok_send = "Отправлено",
+		rep_test = "Тестовый отчёт BABFT AutoFarm",
+		rep_periodic = "Регулярная статистика фарма",
+		rep_kick = "Кик / Отключение от сервера!",
+	},
+	EN = {
+		toggle_btn = "BABFT AutoFarm",
+		title = "BABFT • AutoFarm",
+		stats_open = "Stats ◀",
+		stats_closed = "Stats ▶",
+		drawer_title = "Stats & Notifications",
+		live_stats = "Uptime: %s  •  Balance: %s G\nKicks: %d (%s)\nNext report: %s",
+		off_word = "Off",
+		no_kick = "None",
+		notify_toggle = "Send reports",
+		interval_label = "Interval (min)",
+		interval_unit = "m",
+		discord_ph = "Discord Webhook URL (https://discord.com/api/webhooks/...)",
+		tg_token_ph = "Telegram Bot Token (123456:ABC-DEF...)",
+		tg_chat_ph = "Telegram Chat ID (e.g. 123456789)",
+		notify_hint = "Paste Webhook or TG Token + Chat ID",
+		sending_test = "Sending test report...",
+		report_sent = "Report sent (%s)",
+		test_btn = "SEND TEST REPORT",
+		counters = "Runs: %d  •  Earned: %s G",
+		mode_label = "Farm mode",
+		flight_speed = "Flight speed",
+		tp_speed = "TP speed",
+		gold_block = "Gold block",
+		gold_on = "ON (TAKE)",
+		gold_off = "OFF (SKIP)",
+		cooldown = "Cycle delay (sec)",
+		sec_unit = "s",
+		antiafk = "Anti-AFK (20 min)",
+		autoreconnect = "Auto reconnect",
+		start_btn = "START AUTOFARM",
+		stop_btn = "STOP AUTOFARM",
+		status_prefix = "Status: ",
+		st_stopped = "Stopped",
+		st_starting = "Starting cycle...",
+		st_waiting_respawn = "Waiting for respawn...",
+		st_stage_buff = "Stage %d/%d (Teleport • buff)",
+		st_stage = "Stage %d/%d (%s)",
+		st_finish_reset = "Cycle complete -> reset...",
+		st_waiting_char = "Waiting for character...",
+		st_recovering = "Recovering after reset...",
+		err_no_target = "Missing Webhook or TG Token/Chat ID",
+		err_send = "Send failed (check token/webhook)",
+		ok_send = "Sent",
+		rep_test = "BABFT AutoFarm Test Report",
+		rep_periodic = "Periodic Farm Statistics",
+		rep_kick = "Kick / Disconnected from server!",
+	},
+}
+
+local function tr(key)
+	local dict = Locale[Config.Language] or Locale.RU
+	return dict[key] or Locale.RU[key] or key
+end
 
 local FIRST_STAGE_HOLD_TIME = 1.2
 
@@ -161,10 +398,18 @@ local function formatDuration(sec)
 	local h = math.floor(sec / 3600)
 	local m = math.floor((sec % 3600) / 60)
 	local s = sec % 60
-	if h > 0 then
-		return string.format("%dч %02dм %02dс", h, m, s)
+	if Config.Language == "EN" then
+		if h > 0 then
+			return string.format("%dh %02dm %02ds", h, m, s)
+		else
+			return string.format("%dm %02ds", m, s)
+		end
 	else
-		return string.format("%dм %02dс", m, s)
+		if h > 0 then
+			return string.format("%dч %02dм %02dс", h, m, s)
+		else
+			return string.format("%dм %02dс", m, s)
+		end
 	end
 end
 
@@ -272,29 +517,33 @@ local function sendNotificationReport(eventTitle, isKickAlert, kickDetails)
 	local tgChat = trimStr(Config.TelegramChatId)
 
 	if webhook == "" and (tgToken == "" or tgChat == "") then
-		return false, "Не указан Webhook или TG Token/Chat ID"
+		return false, tr("err_no_target")
 	end
 
 	local playerName = LocalPlayer and LocalPlayer.Name or "Unknown"
 	local currentBalance = getGoldValue()
 	local uptime = formatDuration(os.time() - Stats.SessionStartTime)
 	local sentAny = false
+	local modeDesc = string.format("%s (%s)", Config.MoveMode, Config.GetGoldBlock and tr("gold_on") or tr("gold_off"))
 
-	-- 1. Отправка в Discord Webhook
 	if webhook ~= "" and string.find(webhook, "^https?://") then
 		local embedColor = isKickAlert and 14698568 or 16763966
 		local fields = {
-			{ name = "Игрок", value = playerName, inline = true },
-			{ name = "Режим", value = string.format("%s (%s)", Config.MoveMode, Config.GetGoldBlock and "С золотом" or "Без золота"), inline = true },
-			{ name = "Заходов", value = tostring(Stats.Runs), inline = true },
-			{ name = "Заработано за сессию", value = formatNum(Stats.SessionGold) .. " G", inline = true },
-			{ name = "Текущий баланс", value = formatNum(currentBalance) .. " G", inline = true },
-			{ name = "Время работы", value = uptime, inline = true },
+			{ name = Config.Language == "EN" and "Player" or "Игрок", value = playerName, inline = true },
+			{ name = Config.Language == "EN" and "Mode" or "Режим", value = modeDesc, inline = true },
+			{ name = Config.Language == "EN" and "Runs" or "Заходов", value = tostring(Stats.Runs), inline = true },
+			{ name = Config.Language == "EN" and "Earned" or "Заработано", value = formatNum(Stats.SessionGold) .. " G", inline = true },
+			{ name = Config.Language == "EN" and "Balance" or "Баланс", value = formatNum(currentBalance) .. " G", inline = true },
+			{ name = Config.Language == "EN" and "Uptime" or "В работе", value = uptime, inline = true },
 		}
 		if isKickAlert or Stats.KicksCount > 0 then
 			table.insert(fields, {
-				name = "Кики / Дисконнекты",
-				value = string.format("Всего: %d\nПоследний: %s", Stats.KicksCount, tostring(kickDetails or Stats.LastKickReason)),
+				name = Config.Language == "EN" and "Kicks / Disconnects" or "Кики / Дисконнекты",
+				value = string.format(
+					Config.Language == "EN" and "Total: %d\nLast: %s" or "Всего: %d\nПоследний: %s",
+					Stats.KicksCount,
+					tostring(kickDetails or Stats.LastKickReason)
+				),
 				inline = false,
 			})
 		end
@@ -321,20 +570,32 @@ local function sendNotificationReport(eventTitle, isKickAlert, kickDetails)
 		end
 	end
 
-	-- 2. Отправка в Telegram Bot API
 	if tgToken ~= "" and tgChat ~= "" then
-		local lines = {
+		local lines = Config.Language == "EN" and {
+			(isKickAlert and "🚨 " or "📊 ") .. eventTitle,
+			"",
+			"👤 Player: " .. playerName,
+			"⚙️ Mode: " .. modeDesc,
+			"🔄 Runs: " .. tostring(Stats.Runs),
+			"💰 Earned: " .. formatNum(Stats.SessionGold) .. " G",
+			"🏦 Balance: " .. formatNum(currentBalance) .. " G",
+			"⏱ Uptime: " .. uptime,
+		} or {
 			(isKickAlert and "🚨 " or "📊 ") .. eventTitle,
 			"",
 			"👤 Игрок: " .. playerName,
-			string.format("⚙️ Режим: %s (%s)", Config.MoveMode, Config.GetGoldBlock and "С золотом" or "Без золота"),
+			"⚙️ Режим: " .. modeDesc,
 			"🔄 Заходов: " .. tostring(Stats.Runs),
 			"💰 Заработано: " .. formatNum(Stats.SessionGold) .. " G",
 			"🏦 Баланс: " .. formatNum(currentBalance) .. " G",
 			"⏱ В работе: " .. uptime,
 		}
 		if isKickAlert or Stats.KicksCount > 0 then
-			table.insert(lines, string.format("⚠️ Кики: %d (%s)", Stats.KicksCount, tostring(kickDetails or Stats.LastKickReason)))
+			table.insert(lines, string.format(
+				Config.Language == "EN" and "⚠️ Kicks: %d (%s)" or "⚠️ Кики: %d (%s)",
+				Stats.KicksCount,
+				tostring(kickDetails or Stats.LastKickReason)
+			))
 		end
 
 		local tgUrl = string.format("https://api.telegram.org/bot%s/sendMessage", tgToken)
@@ -353,9 +614,9 @@ local function sendNotificationReport(eventTitle, isKickAlert, kickDetails)
 	end
 
 	if sentAny then
-		return true, "Отправлено"
+		return true, tr("ok_send")
 	else
-		return false, "Ошибка отправки (проверьте токен/вебхук)"
+		return false, tr("err_send")
 	end
 end
 
@@ -559,6 +820,8 @@ end
 -- ============================================================================
 -- ПОСТРОЕНИЕ GUI (ОСНОВНОЕ ОКНО + ВЫДВИЖНАЯ ВКЛАДКА СТАТИСТИКИ)
 -- ============================================================================
+local WIN_HEIGHT = 486
+
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = GUI_NAME
 screenGui.ResetOnSpawn = false
@@ -577,7 +840,7 @@ toggleBtn.Size = UDim2.new(0, 134, 0, 36)
 toggleBtn.Position = UDim2.new(0, 16, 0.5, 28)
 toggleBtn.BackgroundColor3 = Theme.Panel
 toggleBtn.BorderSizePixel = 0
-toggleBtn.Text = "BABFT AutoFarm"
+toggleBtn.Text = tr("toggle_btn")
 toggleBtn.TextColor3 = Theme.Text
 toggleBtn.TextSize = 12
 toggleBtn.Font = Theme.FontBold
@@ -590,8 +853,8 @@ addStroke(toggleBtn, Theme.Accent, 1.2)
 
 local mainWin = Instance.new("Frame")
 mainWin.Name = "AutoFarmWindow"
-mainWin.Size = UDim2.new(0, 352, 0, 446)
-mainWin.Position = UDim2.new(0.5, -176, 0.5, -223)
+mainWin.Size = UDim2.new(0, 360, 0, WIN_HEIGHT)
+mainWin.Position = UDim2.new(0.5, -180, 0.5, -math.floor(WIN_HEIGHT / 2))
 mainWin.BackgroundColor3 = Theme.BG
 mainWin.BorderSizePixel = 0
 mainWin.Active = true
@@ -606,28 +869,44 @@ local header = Instance.new("Frame")
 header.Size = UDim2.new(1, 0, 0, 42)
 header.BackgroundColor3 = Theme.Panel
 header.BorderSizePixel = 0
+header.ClipsDescendants = true
 header.ZIndex = 11
 header.Parent = mainWin
 addCorner(header, 14)
 
 local titleLbl = Instance.new("TextLabel")
-titleLbl.Size = UDim2.new(0, 150, 1, 0)
+titleLbl.Size = UDim2.new(1, -198, 1, 0)
 titleLbl.Position = UDim2.new(0, 14, 0, 0)
 titleLbl.BackgroundTransparency = 1
-titleLbl.Text = "BABFT • AutoFarm"
+titleLbl.Text = tr("title")
 titleLbl.TextColor3 = Theme.Text
-titleLbl.TextSize = 14
+titleLbl.TextSize = 13
 titleLbl.Font = Theme.FontBold
 titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
 titleLbl.ZIndex = 12
 titleLbl.Parent = header
 
+local langBtn = Instance.new("TextButton")
+langBtn.Size = UDim2.new(0, 32, 0, 26)
+langBtn.Position = UDim2.new(1, -186, 0.5, -13)
+langBtn.BackgroundColor3 = Theme.Elevated
+langBtn.BorderSizePixel = 0
+langBtn.Text = Config.Language == "EN" and "RU" or "EN"
+langBtn.TextColor3 = Theme.Accent
+langBtn.TextSize = 11
+langBtn.Font = Theme.FontBold
+langBtn.ZIndex = 12
+langBtn.Parent = header
+addCorner(langBtn, 6)
+addStroke(langBtn, Theme.Accent, 1)
+
 local statsTabBtn = Instance.new("TextButton")
 statsTabBtn.Size = UDim2.new(0, 82, 0, 26)
-statsTabBtn.Position = UDim2.new(1, -150, 0.5, -13)
+statsTabBtn.Position = UDim2.new(1, -148, 0.5, -13)
 statsTabBtn.BackgroundColor3 = Theme.Elevated
 statsTabBtn.BorderSizePixel = 0
-statsTabBtn.Text = "Стата ▶"
+statsTabBtn.Text = Config.StatsTabOpen and tr("stats_open") or tr("stats_closed")
 statsTabBtn.TextColor3 = Theme.Gold
 statsTabBtn.TextSize = 11
 statsTabBtn.Font = Theme.FontBold
@@ -638,7 +917,7 @@ addStroke(statsTabBtn, Theme.Gold, 1)
 
 local hideBtn = Instance.new("TextButton")
 hideBtn.Size = UDim2.new(0, 26, 0, 26)
-hideBtn.Position = UDim2.new(1, -62, 0.5, -13)
+hideBtn.Position = UDim2.new(1, -60, 0.5, -13)
 hideBtn.BackgroundColor3 = Theme.Elevated
 hideBtn.BorderSizePixel = 0
 hideBtn.Text = "—"
@@ -652,7 +931,7 @@ addStroke(hideBtn, Theme.Border, 1)
 
 local closeBtn = Instance.new("TextButton")
 closeBtn.Size = UDim2.new(0, 26, 0, 26)
-closeBtn.Position = UDim2.new(1, -32, 0.5, -13)
+closeBtn.Position = UDim2.new(1, -30, 0.5, -13)
 closeBtn.BackgroundColor3 = Theme.Danger
 closeBtn.BorderSizePixel = 0
 closeBtn.Text = ""
@@ -679,11 +958,12 @@ makeCrossLine(-45)
 -- ============================================================================
 local statsDrawer = Instance.new("Frame")
 statsDrawer.Name = "StatsNotificationDrawer"
-statsDrawer.Size = UDim2.new(0, 310, 1, 0)
+statsDrawer.Size = UDim2.new(0, 316, 0, WIN_HEIGHT)
 statsDrawer.Position = UDim2.new(1, 8, 0, 0)
 statsDrawer.BackgroundColor3 = Theme.BG
 statsDrawer.BorderSizePixel = 0
-statsDrawer.Visible = false
+statsDrawer.ClipsDescendants = true
+statsDrawer.Visible = Config.StatsTabOpen
 statsDrawer.ZIndex = 10
 statsDrawer.Parent = mainWin
 addCorner(statsDrawer, 14)
@@ -693,38 +973,40 @@ local drawerHeader = Instance.new("Frame")
 drawerHeader.Size = UDim2.new(1, 0, 0, 42)
 drawerHeader.BackgroundColor3 = Theme.Panel
 drawerHeader.BorderSizePixel = 0
+drawerHeader.ClipsDescendants = true
 drawerHeader.ZIndex = 11
 drawerHeader.Parent = statsDrawer
 addCorner(drawerHeader, 14)
 
 local drawerTitle = Instance.new("TextLabel")
-drawerTitle.Size = UDim2.new(1, -20, 1, 0)
+drawerTitle.Size = UDim2.new(1, -24, 1, 0)
 drawerTitle.Position = UDim2.new(0, 12, 0, 0)
 drawerTitle.BackgroundTransparency = 1
-drawerTitle.Text = "Статистика и уведомления"
+drawerTitle.Text = tr("drawer_title")
 drawerTitle.TextColor3 = Theme.Gold
 drawerTitle.TextSize = 13
 drawerTitle.Font = Theme.FontBold
 drawerTitle.TextXAlignment = Enum.TextXAlignment.Left
+drawerTitle.TextTruncate = Enum.TextTruncate.AtEnd
 drawerTitle.ZIndex = 12
 drawerTitle.Parent = drawerHeader
 
--- Карточка живой статистики
 local liveStatsCard = Instance.new("Frame")
-liveStatsCard.Size = UDim2.new(1, -24, 0, 86)
+liveStatsCard.Size = UDim2.new(1, -24, 0, 82)
 liveStatsCard.Position = UDim2.new(0, 12, 0, 50)
 liveStatsCard.BackgroundColor3 = Theme.Panel
 liveStatsCard.BorderSizePixel = 0
+liveStatsCard.ClipsDescendants = true
 liveStatsCard.ZIndex = 11
 liveStatsCard.Parent = statsDrawer
 addCorner(liveStatsCard, 10)
 addStroke(liveStatsCard, Theme.Border, 1)
 
 local liveStatsText = Instance.new("TextLabel")
-liveStatsText.Size = UDim2.new(1, -16, 1, -12)
-liveStatsText.Position = UDim2.new(0, 8, 0, 6)
+liveStatsText.Size = UDim2.new(1, -16, 1, -10)
+liveStatsText.Position = UDim2.new(0, 8, 0, 5)
 liveStatsText.BackgroundTransparency = 1
-liveStatsText.Text = "Время: 0м 00с  •  Баланс: 0 G\nКиков: 0 (Нет)\nСлед. отчёт: через 5 мин"
+liveStatsText.Text = ""
 liveStatsText.TextColor3 = Theme.Text
 liveStatsText.TextSize = 11
 liveStatsText.Font = Theme.FontRegular
@@ -734,26 +1016,27 @@ liveStatsText.TextWrapped = true
 liveStatsText.ZIndex = 12
 liveStatsText.Parent = liveStatsCard
 
--- Переключатель отправки уведомлений
 local notifyToggleRow = Instance.new("Frame")
 notifyToggleRow.Size = UDim2.new(1, -24, 0, 36)
-notifyToggleRow.Position = UDim2.new(0, 12, 0, 144)
+notifyToggleRow.Position = UDim2.new(0, 12, 0, 140)
 notifyToggleRow.BackgroundColor3 = Theme.Panel
 notifyToggleRow.BorderSizePixel = 0
+notifyToggleRow.ClipsDescendants = true
 notifyToggleRow.ZIndex = 11
 notifyToggleRow.Parent = statsDrawer
 addCorner(notifyToggleRow, 8)
 addStroke(notifyToggleRow, Theme.Border, 1)
 
 local notifyToggleLbl = Instance.new("TextLabel")
-notifyToggleLbl.Size = UDim2.new(0.58, 0, 1, 0)
+notifyToggleLbl.Size = UDim2.new(0.58, -8, 1, 0)
 notifyToggleLbl.Position = UDim2.new(0, 10, 0, 0)
 notifyToggleLbl.BackgroundTransparency = 1
-notifyToggleLbl.Text = "Отправка отчётов"
+notifyToggleLbl.Text = tr("notify_toggle")
 notifyToggleLbl.TextColor3 = Theme.Text
 notifyToggleLbl.TextSize = 12
 notifyToggleLbl.Font = Theme.FontBold
 notifyToggleLbl.TextXAlignment = Enum.TextXAlignment.Left
+notifyToggleLbl.TextTruncate = Enum.TextTruncate.AtEnd
 notifyToggleLbl.ZIndex = 12
 notifyToggleLbl.Parent = notifyToggleRow
 
@@ -762,8 +1045,8 @@ notifyToggleBtn.Size = UDim2.new(0.38, -6, 0, 24)
 notifyToggleBtn.Position = UDim2.new(0.62, 0, 0.5, -12)
 notifyToggleBtn.BackgroundColor3 = Theme.Elevated
 notifyToggleBtn.BorderSizePixel = 0
-notifyToggleBtn.Text = "ON"
-notifyToggleBtn.TextColor3 = Theme.Success
+notifyToggleBtn.Text = Config.NotifyEnabled and "ON" or "OFF"
+notifyToggleBtn.TextColor3 = Config.NotifyEnabled and Theme.Success or Theme.Muted
 notifyToggleBtn.TextSize = 11
 notifyToggleBtn.Font = Theme.FontBold
 notifyToggleBtn.ZIndex = 12
@@ -771,26 +1054,27 @@ notifyToggleBtn.Parent = notifyToggleRow
 addCorner(notifyToggleBtn, 6)
 addStroke(notifyToggleBtn, Theme.Border, 1)
 
--- Степпер интервала отправки (в минутах)
 local intervalRow = Instance.new("Frame")
 intervalRow.Size = UDim2.new(1, -24, 0, 36)
-intervalRow.Position = UDim2.new(0, 12, 0, 186)
+intervalRow.Position = UDim2.new(0, 12, 0, 184)
 intervalRow.BackgroundColor3 = Theme.Panel
 intervalRow.BorderSizePixel = 0
+intervalRow.ClipsDescendants = true
 intervalRow.ZIndex = 11
 intervalRow.Parent = statsDrawer
 addCorner(intervalRow, 8)
 addStroke(intervalRow, Theme.Border, 1)
 
 local intervalLbl = Instance.new("TextLabel")
-intervalLbl.Size = UDim2.new(0.52, 0, 1, 0)
+intervalLbl.Size = UDim2.new(0.52, -8, 1, 0)
 intervalLbl.Position = UDim2.new(0, 10, 0, 0)
 intervalLbl.BackgroundTransparency = 1
-intervalLbl.Text = "Интервал (мин)"
+intervalLbl.Text = tr("interval_label")
 intervalLbl.TextColor3 = Theme.Text
 intervalLbl.TextSize = 12
 intervalLbl.Font = Theme.FontBold
 intervalLbl.TextXAlignment = Enum.TextXAlignment.Left
+intervalLbl.TextTruncate = Enum.TextTruncate.AtEnd
 intervalLbl.ZIndex = 12
 intervalLbl.Parent = intervalRow
 
@@ -812,7 +1096,7 @@ intValLbl.Size = UDim2.new(0, 44, 0, 24)
 intValLbl.Position = UDim2.new(1, -76, 0.5, -12)
 intValLbl.BackgroundColor3 = Theme.Elevated
 intValLbl.BorderSizePixel = 0
-intValLbl.Text = tostring(Config.NotifyIntervalMin) .. "м"
+intValLbl.Text = tostring(Config.NotifyIntervalMin) .. tr("interval_unit")
 intValLbl.TextColor3 = Theme.Gold
 intValLbl.TextSize = 11
 intValLbl.Font = Theme.FontBold
@@ -833,84 +1117,47 @@ intPlusBtn.ZIndex = 12
 intPlusBtn.Parent = intervalRow
 addCorner(intPlusBtn, 6)
 
--- Поле Discord Webhook
-local discordBox = Instance.new("TextBox")
-discordBox.Size = UDim2.new(1, -24, 0, 34)
-discordBox.Position = UDim2.new(0, 12, 0, 230)
-discordBox.BackgroundColor3 = Theme.Panel
-discordBox.BorderSizePixel = 0
-discordBox.PlaceholderText = "Discord Webhook URL (https://discord.com/api/webhooks/...)"
-discordBox.PlaceholderColor3 = Theme.Muted
-discordBox.Text = ""
-discordBox.TextColor3 = Theme.Text
-discordBox.TextSize = 11
-discordBox.Font = Theme.FontRegular
-discordBox.ClearTextOnFocus = false
-discordBox.TextXAlignment = Enum.TextXAlignment.Left
-discordBox.ZIndex = 12
-discordBox.Parent = statsDrawer
-addCorner(discordBox, 8)
-addStroke(discordBox, Theme.Discord, 1)
+local function createInputBox(yPos, placeholderText, strokeColor, initialText)
+	local holder = Instance.new("Frame")
+	holder.Size = UDim2.new(1, -24, 0, 34)
+	holder.Position = UDim2.new(0, 12, 0, yPos)
+	holder.BackgroundColor3 = Theme.Panel
+	holder.BorderSizePixel = 0
+	holder.ClipsDescendants = true
+	holder.ZIndex = 11
+	holder.Parent = statsDrawer
+	addCorner(holder, 8)
+	addStroke(holder, strokeColor or Theme.Border, 1)
 
-local discordPad = Instance.new("UIPadding")
-discordPad.PaddingLeft = UDim.new(0, 8)
-discordPad.PaddingRight = UDim.new(0, 8)
-discordPad.Parent = discordBox
+	local box = Instance.new("TextBox")
+	box.Size = UDim2.new(1, -16, 1, 0)
+	box.Position = UDim2.new(0, 8, 0, 0)
+	box.BackgroundTransparency = 1
+	box.BorderSizePixel = 0
+	box.PlaceholderText = placeholderText
+	box.PlaceholderColor3 = Theme.Muted
+	box.Text = initialText or ""
+	box.TextColor3 = Theme.Text
+	box.TextSize = 11
+	box.Font = Theme.FontRegular
+	box.ClearTextOnFocus = false
+	box.TextXAlignment = Enum.TextXAlignment.Left
+	box.TextTruncate = Enum.TextTruncate.AtEnd
+	box.ZIndex = 12
+	box.Parent = holder
 
--- Поле Telegram Bot Token
-local tgTokenBox = Instance.new("TextBox")
-tgTokenBox.Size = UDim2.new(1, -24, 0, 34)
-tgTokenBox.Position = UDim2.new(0, 12, 0, 272)
-tgTokenBox.BackgroundColor3 = Theme.Panel
-tgTokenBox.BorderSizePixel = 0
-tgTokenBox.PlaceholderText = "Telegram Bot Token (123456:ABC-DEF...)"
-tgTokenBox.PlaceholderColor3 = Theme.Muted
-tgTokenBox.Text = ""
-tgTokenBox.TextColor3 = Theme.Text
-tgTokenBox.TextSize = 11
-tgTokenBox.Font = Theme.FontRegular
-tgTokenBox.ClearTextOnFocus = false
-tgTokenBox.TextXAlignment = Enum.TextXAlignment.Left
-tgTokenBox.ZIndex = 12
-tgTokenBox.Parent = statsDrawer
-addCorner(tgTokenBox, 8)
-addStroke(tgTokenBox, Theme.Telegram, 1)
+	return box
+end
 
-local tgTokenPad = Instance.new("UIPadding")
-tgTokenPad.PaddingLeft = UDim.new(0, 8)
-tgTokenPad.PaddingRight = UDim.new(0, 8)
-tgTokenPad.Parent = tgTokenBox
+local discordBox = createInputBox(228, tr("discord_ph"), Theme.Discord, Config.DiscordWebhook)
+local tgTokenBox = createInputBox(270, tr("tg_token_ph"), Theme.Telegram, Config.TelegramToken)
+local tgChatBox = createInputBox(312, tr("tg_chat_ph"), Theme.Telegram, Config.TelegramChatId)
 
--- Поле Telegram Chat ID
-local tgChatBox = Instance.new("TextBox")
-tgChatBox.Size = UDim2.new(1, -24, 0, 34)
-tgChatBox.Position = UDim2.new(0, 12, 0, 314)
-tgChatBox.BackgroundColor3 = Theme.Panel
-tgChatBox.BorderSizePixel = 0
-tgChatBox.PlaceholderText = "Telegram Chat ID (например: 123456789)"
-tgChatBox.PlaceholderColor3 = Theme.Muted
-tgChatBox.Text = ""
-tgChatBox.TextColor3 = Theme.Text
-tgChatBox.TextSize = 11
-tgChatBox.Font = Theme.FontRegular
-tgChatBox.ClearTextOnFocus = false
-tgChatBox.TextXAlignment = Enum.TextXAlignment.Left
-tgChatBox.ZIndex = 12
-tgChatBox.Parent = statsDrawer
-addCorner(tgChatBox, 8)
-addStroke(tgChatBox, Theme.Telegram, 1)
-
-local tgChatPad = Instance.new("UIPadding")
-tgChatPad.PaddingLeft = UDim.new(0, 8)
-tgChatPad.PaddingRight = UDim.new(0, 8)
-tgChatPad.Parent = tgChatBox
-
--- Статус отправки и кнопка теста
 local notifyStatusLbl = Instance.new("TextLabel")
 notifyStatusLbl.Size = UDim2.new(1, -24, 0, 22)
 notifyStatusLbl.Position = UDim2.new(0, 12, 0, 354)
 notifyStatusLbl.BackgroundTransparency = 1
-notifyStatusLbl.Text = "Вставьте Webhook или TG Token + Chat ID"
+notifyStatusLbl.Text = tr("notify_hint")
 notifyStatusLbl.TextColor3 = Theme.Muted
 notifyStatusLbl.TextSize = 11
 notifyStatusLbl.Font = Theme.FontRegular
@@ -924,7 +1171,7 @@ testSendBtn.Size = UDim2.new(1, -24, 0, 42)
 testSendBtn.Position = UDim2.new(0, 12, 1, -54)
 testSendBtn.BackgroundColor3 = Theme.Elevated
 testSendBtn.BorderSizePixel = 0
-testSendBtn.Text = "ОТПРАВИТЬ ТЕСТОВЫЙ ОТЧЁТ"
+testSendBtn.Text = tr("test_btn")
 testSendBtn.TextColor3 = Theme.Gold
 testSendBtn.TextSize = 12
 testSendBtn.Font = Theme.FontBold
@@ -941,6 +1188,7 @@ statusCard.Size = UDim2.new(1, -24, 0, 68)
 statusCard.Position = UDim2.new(0, 12, 0, 50)
 statusCard.BackgroundColor3 = Theme.Panel
 statusCard.BorderSizePixel = 0
+statusCard.ClipsDescendants = true
 statusCard.ZIndex = 11
 statusCard.Parent = mainWin
 addCorner(statusCard, 10)
@@ -950,7 +1198,7 @@ local statusLbl = Instance.new("TextLabel")
 statusLbl.Size = UDim2.new(1, -16, 0, 20)
 statusLbl.Position = UDim2.new(0, 10, 0, 8)
 statusLbl.BackgroundTransparency = 1
-statusLbl.Text = "Статус: Остановлен"
+statusLbl.Text = tr("status_prefix") .. tr("st_stopped")
 statusLbl.TextColor3 = Theme.Muted
 statusLbl.TextSize = 12
 statusLbl.Font = Theme.FontBold
@@ -963,18 +1211,20 @@ local countersLbl = Instance.new("TextLabel")
 countersLbl.Size = UDim2.new(1, -16, 0, 20)
 countersLbl.Position = UDim2.new(0, 10, 0, 34)
 countersLbl.BackgroundTransparency = 1
-countersLbl.Text = "Заходов: 0  •  Заработано: 0 G"
+countersLbl.Text = string.format(tr("counters"), 0, "0")
 countersLbl.TextColor3 = Theme.Gold
 countersLbl.TextSize = 12
 countersLbl.Font = Theme.FontBold
 countersLbl.TextXAlignment = Enum.TextXAlignment.Left
+countersLbl.TextTruncate = Enum.TextTruncate.AtEnd
 countersLbl.ZIndex = 12
 countersLbl.Parent = statusCard
 
 local settingsFrame = Instance.new("Frame")
-settingsFrame.Size = UDim2.new(1, -24, 0, 268)
+settingsFrame.Size = UDim2.new(1, -24, 0, 286)
 settingsFrame.Position = UDim2.new(0, 12, 0, 126)
 settingsFrame.BackgroundTransparency = 1
+settingsFrame.ClipsDescendants = true
 settingsFrame.ZIndex = 11
 settingsFrame.Parent = mainWin
 
@@ -984,6 +1234,7 @@ local function createToggleRow(yPos, labelText, initialValueText, initialValueCo
 	row.Position = UDim2.new(0, 0, 0, yPos)
 	row.BackgroundColor3 = Theme.Panel
 	row.BorderSizePixel = 0
+	row.ClipsDescendants = true
 	row.ZIndex = 12
 	row.Parent = settingsFrame
 	addCorner(row, 8)
@@ -998,6 +1249,7 @@ local function createToggleRow(yPos, labelText, initialValueText, initialValueCo
 	lbl.TextSize = 12
 	lbl.Font = Theme.FontBold
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd
 	lbl.ZIndex = 13
 	lbl.Parent = row
 
@@ -1019,7 +1271,7 @@ local function createToggleRow(yPos, labelText, initialValueText, initialValueCo
 		onClick(btn)
 	end)
 
-	return btn
+	return lbl, btn
 end
 
 local function createStepperRow(yPos, labelText, initialText, valueColor, onMinus, onPlus)
@@ -1028,6 +1280,7 @@ local function createStepperRow(yPos, labelText, initialText, valueColor, onMinu
 	row.Position = UDim2.new(0, 0, 0, yPos)
 	row.BackgroundColor3 = Theme.Panel
 	row.BorderSizePixel = 0
+	row.ClipsDescendants = true
 	row.ZIndex = 12
 	row.Parent = settingsFrame
 	addCorner(row, 8)
@@ -1042,6 +1295,7 @@ local function createStepperRow(yPos, labelText, initialText, valueColor, onMinu
 	lbl.TextSize = 12
 	lbl.Font = Theme.FontBold
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd
 	lbl.ZIndex = 13
 	lbl.Parent = row
 
@@ -1100,9 +1354,9 @@ end
 
 local modeSpeedLbl, modeSpeedValLbl = createStepperRow(
 	46,
-	"Скорость полёта",
-	tostring(Config.FlightSpeed),
-	Theme.Accent,
+	Config.MoveMode == "Flight" and tr("flight_speed") or tr("tp_speed"),
+	tostring(Config.MoveMode == "Flight" and Config.FlightSpeed or Config.TeleportSpeed),
+	Config.MoveMode == "Flight" and Theme.Accent or Theme.Gold,
 	function(lbl)
 		if Config.MoveMode == "Flight" then
 			Config.FlightSpeed = math.max(Config.MinFlightSpeed, Config.FlightSpeed - Config.FlightSpeedStep)
@@ -1111,6 +1365,7 @@ local modeSpeedLbl, modeSpeedValLbl = createStepperRow(
 			Config.TeleportSpeed = math.max(Config.MinTeleportSpeed, Config.TeleportSpeed - Config.TeleportSpeedStep)
 			lbl.Text = tostring(Config.TeleportSpeed)
 		end
+		saveConfigToWorkspace()
 	end,
 	function(lbl)
 		if Config.MoveMode == "Flight" then
@@ -1120,78 +1375,109 @@ local modeSpeedLbl, modeSpeedValLbl = createStepperRow(
 			Config.TeleportSpeed = math.min(Config.MaxTeleportSpeed, Config.TeleportSpeed + Config.TeleportSpeedStep)
 			lbl.Text = tostring(Config.TeleportSpeed)
 		end
+		saveConfigToWorkspace()
 	end
 )
 
 local function refreshModeSpeedUI()
 	if Config.MoveMode == "Flight" then
-		modeSpeedLbl.Text = "Скорость полёта"
+		modeSpeedLbl.Text = tr("flight_speed")
 		modeSpeedValLbl.Text = tostring(Config.FlightSpeed)
 		modeSpeedValLbl.TextColor3 = Theme.Accent
 	else
-		modeSpeedLbl.Text = "Скорость ТП"
+		modeSpeedLbl.Text = tr("tp_speed")
 		modeSpeedValLbl.Text = tostring(Config.TeleportSpeed)
 		modeSpeedValLbl.TextColor3 = Theme.Gold
 	end
 end
 
-createToggleRow(0, "Тип фарма", "FLIGHT", Theme.Accent, function(btn)
-	if Config.MoveMode == "Flight" then
-		Config.MoveMode = "Teleport"
-		btn.Text = "TELEPORT"
-		btn.TextColor3 = Theme.Gold
-	else
-		Config.MoveMode = "Flight"
-		btn.Text = "FLIGHT"
-		btn.TextColor3 = Theme.Accent
-	end
-	refreshModeSpeedUI()
-end)
-
-createToggleRow(92, "Блок золота", "ON (БРАТЬ)", Theme.Success, function(btn)
-	Config.GetGoldBlock = not Config.GetGoldBlock
-	if Config.GetGoldBlock then
-		btn.Text = "ON (БРАТЬ)"
-		btn.TextColor3 = Theme.Success
-	else
-		btn.Text = "OFF (ПРОПУСК)"
-		btn.TextColor3 = Theme.Muted
-	end
-end)
-
-createStepperRow(
-	138,
-	"Пауза круга (сек)",
-	string.format("%.1fс", Config.CycleCooldown),
-	Theme.Text,
-	function(lbl)
-		Config.CycleCooldown = math.max(Config.MinCooldown, math.floor((Config.CycleCooldown - Config.CooldownStep) * 10 + 0.5) / 10)
-		lbl.Text = string.format("%.1fс", Config.CycleCooldown)
-	end,
-	function(lbl)
-		Config.CycleCooldown = math.min(Config.MaxCooldown, math.floor((Config.CycleCooldown + Config.CooldownStep) * 10 + 0.5) / 10)
-		lbl.Text = string.format("%.1fс", Config.CycleCooldown)
+local modeRowLbl, _ = createToggleRow(
+	0,
+	tr("mode_label"),
+	Config.MoveMode == "Teleport" and "TELEPORT" or "FLIGHT",
+	Config.MoveMode == "Teleport" and Theme.Gold or Theme.Accent,
+	function(btn)
+		if Config.MoveMode == "Flight" then
+			Config.MoveMode = "Teleport"
+			btn.Text = "TELEPORT"
+			btn.TextColor3 = Theme.Gold
+		else
+			Config.MoveMode = "Flight"
+			btn.Text = "FLIGHT"
+			btn.TextColor3 = Theme.Accent
+		end
+		refreshModeSpeedUI()
+		saveConfigToWorkspace()
 	end
 )
 
-createToggleRow(184, "Анти-АФК (20 мин)", "ON", Theme.Success, function(btn)
-	Config.AntiAFK = not Config.AntiAFK
-	btn.Text = Config.AntiAFK and "ON" or "OFF"
-	btn.TextColor3 = Config.AntiAFK and Theme.Success or Theme.Muted
-end)
+local goldRowLbl, goldRowBtn = createToggleRow(
+	92,
+	tr("gold_block"),
+	Config.GetGoldBlock and tr("gold_on") or tr("gold_off"),
+	Config.GetGoldBlock and Theme.Success or Theme.Muted,
+	function(btn)
+		Config.GetGoldBlock = not Config.GetGoldBlock
+		if Config.GetGoldBlock then
+			btn.Text = tr("gold_on")
+			btn.TextColor3 = Theme.Success
+		else
+			btn.Text = tr("gold_off")
+			btn.TextColor3 = Theme.Muted
+		end
+		saveConfigToWorkspace()
+	end
+)
 
-createToggleRow(230, "Авто-реконнект", "ON", Theme.Success, function(btn)
-	Config.AutoReconnect = not Config.AutoReconnect
-	btn.Text = Config.AutoReconnect and "ON" or "OFF"
-	btn.TextColor3 = Config.AutoReconnect and Theme.Success or Theme.Muted
-end)
+local cdRowLbl, cdRowValLbl = createStepperRow(
+	138,
+	tr("cooldown"),
+	string.format("%.1f%s", Config.CycleCooldown, tr("sec_unit")),
+	Theme.Text,
+	function(lbl)
+		Config.CycleCooldown = math.max(Config.MinCooldown, math.floor((Config.CycleCooldown - Config.CooldownStep) * 10 + 0.5) / 10)
+		lbl.Text = string.format("%.1f%s", Config.CycleCooldown, tr("sec_unit"))
+		saveConfigToWorkspace()
+	end,
+	function(lbl)
+		Config.CycleCooldown = math.min(Config.MaxCooldown, math.floor((Config.CycleCooldown + Config.CooldownStep) * 10 + 0.5) / 10)
+		lbl.Text = string.format("%.1f%s", Config.CycleCooldown, tr("sec_unit"))
+		saveConfigToWorkspace()
+	end
+)
+
+local antiAfkRowLbl, antiAfkRowBtn = createToggleRow(
+	184,
+	tr("antiafk"),
+	Config.AntiAFK and "ON" or "OFF",
+	Config.AntiAFK and Theme.Success or Theme.Muted,
+	function(btn)
+		Config.AntiAFK = not Config.AntiAFK
+		btn.Text = Config.AntiAFK and "ON" or "OFF"
+		btn.TextColor3 = Config.AntiAFK and Theme.Success or Theme.Muted
+		saveConfigToWorkspace()
+	end
+)
+
+local autoRecRowLbl, autoRecRowBtn = createToggleRow(
+	230,
+	tr("autoreconnect"),
+	Config.AutoReconnect and "ON" or "OFF",
+	Config.AutoReconnect and Theme.Success or Theme.Muted,
+	function(btn)
+		Config.AutoReconnect = not Config.AutoReconnect
+		btn.Text = Config.AutoReconnect and "ON" or "OFF"
+		btn.TextColor3 = Config.AutoReconnect and Theme.Success or Theme.Muted
+		saveConfigToWorkspace()
+	end
+)
 
 local startStopBtn = Instance.new("TextButton")
 startStopBtn.Size = UDim2.new(1, -24, 0, 42)
 startStopBtn.Position = UDim2.new(0, 12, 1, -54)
 startStopBtn.BackgroundColor3 = Theme.Success
 startStopBtn.BorderSizePixel = 0
-startStopBtn.Text = "ЗАПУСТИТЬ AUTOFARM"
+startStopBtn.Text = tr("start_btn")
 startStopBtn.TextColor3 = Color3.fromRGB(14, 16, 21)
 startStopBtn.TextSize = 13
 startStopBtn.Font = Theme.FontBold
@@ -1211,52 +1497,130 @@ local function trackConn(c)
 	return c
 end
 
+local function composeStatusText()
+	local k = Stats.StatusKey
+	local a = Stats.StatusArg
+	if k == "stopped" then return tr("st_stopped") end
+	if k == "starting" then return tr("st_starting") end
+	if k == "waiting_respawn" then return tr("st_waiting_respawn") end
+	if k == "stage_buff" and type(a) == "table" then
+		return string.format(tr("st_stage_buff"), a[1] or 1, a[2] or 1)
+	end
+	if k == "stage" and type(a) == "table" then
+		return string.format(tr("st_stage"), a[1] or 1, a[2] or 1, a[3] or Config.MoveMode)
+	end
+	if k == "finish_reset" then return tr("st_finish_reset") end
+	if k == "waiting_char" then return tr("st_waiting_char") end
+	if k == "recovering" then return tr("st_recovering") end
+	return tostring(a or tr("st_stopped"))
+end
+
 local function refreshCounters()
 	if isDestroyed then return end
 	if countersLbl and countersLbl.Parent then
-		countersLbl.Text = string.format("Заходов: %d  •  Заработано: %s G", Stats.Runs, formatNum(Stats.SessionGold))
+		countersLbl.Text = string.format(tr("counters"), Stats.Runs, formatNum(Stats.SessionGold))
 	end
 	if liveStatsText and liveStatsText.Parent then
 		local uptime = formatDuration(os.time() - Stats.SessionStartTime)
 		local bal = formatNum(getGoldValue())
 		local remSec = math.max(0, math.floor(nextReportTimestamp - os.clock()))
-		local nextStr = Config.NotifyEnabled and formatDuration(remSec) or "Выкл"
+		local nextStr = Config.NotifyEnabled and formatDuration(remSec) or tr("off_word")
+		local kickReason = (Stats.KicksCount == 0 and Stats.LastKickReason == "Нет") and tr("no_kick") or Stats.LastKickReason
 		liveStatsText.Text = string.format(
-			"В работе: %s  •  Баланс: %s G\nКиков: %d (%s)\nСлед. отчёт: %s",
+			tr("live_stats"),
 			uptime,
 			bal,
 			Stats.KicksCount,
-			Stats.LastKickReason,
+			kickReason,
 			nextStr
 		)
 	end
 end
 
-local function updateStatus(text, color)
-	if isDestroyed or not statusLbl or not statusLbl.Parent then return end
-	Stats.Status = text
-	statusLbl.Text = "Статус: " .. text
-	statusLbl.TextColor3 = color or Theme.Text
+local currentStatusColor = Theme.Muted
+
+local function updateStatusKey(key, arg, color)
+	if isDestroyed then return end
+	Stats.StatusKey = key
+	Stats.StatusArg = arg
+	if color then
+		currentStatusColor = color
+	end
+	if statusLbl and statusLbl.Parent then
+		statusLbl.Text = tr("status_prefix") .. composeStatusText()
+		statusLbl.TextColor3 = currentStatusColor
+	end
 	refreshCounters()
 end
 
--- Привязка полей ввода вкладки статистики
+local function applyLanguageToUI()
+	if isDestroyed then return end
+	toggleBtn.Text = tr("toggle_btn")
+	titleLbl.Text = tr("title")
+	langBtn.Text = Config.Language == "EN" and "RU" or "EN"
+	statsTabBtn.Text = Config.StatsTabOpen and tr("stats_open") or tr("stats_closed")
+	drawerTitle.Text = tr("drawer_title")
+	notifyToggleLbl.Text = tr("notify_toggle")
+	notifyToggleBtn.Text = Config.NotifyEnabled and "ON" or "OFF"
+	intervalLbl.Text = tr("interval_label")
+	intValLbl.Text = tostring(Config.NotifyIntervalMin) .. tr("interval_unit")
+	discordBox.PlaceholderText = tr("discord_ph")
+	tgTokenBox.PlaceholderText = tr("tg_token_ph")
+	tgChatBox.PlaceholderText = tr("tg_chat_ph")
+	notifyStatusLbl.Text = tr("notify_hint")
+	testSendBtn.Text = tr("test_btn")
+
+	modeRowLbl.Text = tr("mode_label")
+	refreshModeSpeedUI()
+	goldRowLbl.Text = tr("gold_block")
+	goldRowBtn.Text = Config.GetGoldBlock and tr("gold_on") or tr("gold_off")
+	cdRowLbl.Text = tr("cooldown")
+	cdRowValLbl.Text = string.format("%.1f%s", Config.CycleCooldown, tr("sec_unit"))
+	antiAfkRowLbl.Text = tr("antiafk")
+	antiAfkRowBtn.Text = Config.AntiAFK and "ON" or "OFF"
+	autoRecRowLbl.Text = tr("autoreconnect")
+	autoRecRowBtn.Text = Config.AutoReconnect and "ON" or "OFF"
+
+	if Config.Enabled then
+		startStopBtn.Text = tr("stop_btn")
+	else
+		startStopBtn.Text = tr("start_btn")
+	end
+
+	if statusLbl and statusLbl.Parent then
+		statusLbl.Text = tr("status_prefix") .. composeStatusText()
+	end
+	refreshCounters()
+end
+
+applyLanguageToUI()
+
+trackConn(langBtn.MouseButton1Click:Connect(function()
+	Config.Language = (Config.Language == "RU") and "EN" or "RU"
+	applyLanguageToUI()
+	saveConfigToWorkspace()
+end))
+
 trackConn(discordBox:GetPropertyChangedSignal("Text"):Connect(function()
 	Config.DiscordWebhook = discordBox.Text
+	saveConfigToWorkspace()
 end))
 
 trackConn(tgTokenBox:GetPropertyChangedSignal("Text"):Connect(function()
 	Config.TelegramToken = tgTokenBox.Text
+	saveConfigToWorkspace()
 end))
 
 trackConn(tgChatBox:GetPropertyChangedSignal("Text"):Connect(function()
 	Config.TelegramChatId = tgChatBox.Text
+	saveConfigToWorkspace()
 end))
 
 trackConn(statsTabBtn.MouseButton1Click:Connect(function()
 	Config.StatsTabOpen = not Config.StatsTabOpen
 	statsDrawer.Visible = Config.StatsTabOpen
-	statsTabBtn.Text = Config.StatsTabOpen and "Стата ◀" or "Стата ▶"
+	statsTabBtn.Text = Config.StatsTabOpen and tr("stats_open") or tr("stats_closed")
+	saveConfigToWorkspace()
 end))
 
 trackConn(notifyToggleBtn.MouseButton1Click:Connect(function()
@@ -1266,30 +1630,33 @@ trackConn(notifyToggleBtn.MouseButton1Click:Connect(function()
 	if Config.NotifyEnabled then
 		nextReportTimestamp = os.clock() + (Config.NotifyIntervalMin * 60)
 	end
+	saveConfigToWorkspace()
 	refreshCounters()
 end))
 
 trackConn(intMinusBtn.MouseButton1Click:Connect(function()
 	Config.NotifyIntervalMin = math.max(Config.MinNotifyInterval, Config.NotifyIntervalMin - Config.NotifyIntervalStep)
-	intValLbl.Text = tostring(Config.NotifyIntervalMin) .. "м"
+	intValLbl.Text = tostring(Config.NotifyIntervalMin) .. tr("interval_unit")
 	nextReportTimestamp = os.clock() + (Config.NotifyIntervalMin * 60)
+	saveConfigToWorkspace()
 	refreshCounters()
 end))
 
 trackConn(intPlusBtn.MouseButton1Click:Connect(function()
 	Config.NotifyIntervalMin = math.min(Config.MaxNotifyInterval, Config.NotifyIntervalMin + Config.NotifyIntervalStep)
-	intValLbl.Text = tostring(Config.NotifyIntervalMin) .. "м"
+	intValLbl.Text = tostring(Config.NotifyIntervalMin) .. tr("interval_unit")
 	nextReportTimestamp = os.clock() + (Config.NotifyIntervalMin * 60)
+	saveConfigToWorkspace()
 	refreshCounters()
 end))
 
 trackConn(testSendBtn.MouseButton1Click:Connect(function()
-	notifyStatusLbl.Text = "Отправка тестового отчёта..."
+	notifyStatusLbl.Text = tr("sending_test")
 	notifyStatusLbl.TextColor3 = Theme.Gold
 	task.spawn(function()
-		local ok, msg = sendNotificationReport("Тестовый отчёт BABFT AutoFarm", false)
+		local ok, msg = sendNotificationReport(tr("rep_test"), false)
 		if not isDestroyed and notifyStatusLbl and notifyStatusLbl.Parent then
-			notifyStatusLbl.Text = msg
+			notifyStatusLbl.Text = ok and string.format(tr("report_sent"), os.date("%H:%M")) or msg
 			notifyStatusLbl.TextColor3 = ok and Theme.Success or Theme.Danger
 		end
 	end)
@@ -1342,7 +1709,6 @@ end
 
 attachGoldListener()
 
--- Фоновый цикл: обновление счётчиков и отправка регулярных отчётов раз в N минут
 task.spawn(function()
 	while not isDestroyed do
 		task.wait(1)
@@ -1353,9 +1719,9 @@ task.spawn(function()
 		if Config.NotifyEnabled and os.clock() >= nextReportTimestamp then
 			nextReportTimestamp = os.clock() + (Config.NotifyIntervalMin * 60)
 			task.spawn(function()
-				local ok, msg = sendNotificationReport("Регулярная статистика фарма", false)
+				local ok, msg = sendNotificationReport(tr("rep_periodic"), false)
 				if not isDestroyed and notifyStatusLbl and notifyStatusLbl.Parent then
-					notifyStatusLbl.Text = ok and ("Отчёт отправлен (" .. os.date("%H:%M") .. ")") or msg
+					notifyStatusLbl.Text = ok and string.format(tr("report_sent"), os.date("%H:%M")) or msg
 					notifyStatusLbl.TextColor3 = ok and Theme.Success or Theme.Danger
 				end
 			end)
@@ -1382,11 +1748,11 @@ local function handleDisconnectDetected(reasonText)
 	if kickHandled or isDestroyed then return end
 	kickHandled = true
 	Stats.KicksCount = Stats.KicksCount + 1
-	Stats.LastKickReason = reasonText or "Disconnected"
+	Stats.LastKickReason = tostring(reasonText or "Disconnected"):sub(1, 45)
 	refreshCounters()
 
 	task.spawn(function()
-		sendNotificationReport("Кик / Отключение от сервера!", true, Stats.LastKickReason)
+		sendNotificationReport(tr("rep_kick"), true, Stats.LastKickReason)
 	end)
 
 	if Config.AutoReconnect then
@@ -1394,7 +1760,6 @@ local function handleDisconnectDetected(reasonText)
 	end
 end
 
--- Следим за появлением окна дисконнекта / кика (в т.ч. Error Code 1025)
 pcall(function()
 	local promptGui = CoreGui:FindFirstChild("RobloxPromptGui")
 	if promptGui then
@@ -1456,10 +1821,10 @@ local function stopAutoFarm()
 	Config.Enabled = false
 	cleanupMovementAndPlatforms()
 	if not isDestroyed and startStopBtn and startStopBtn.Parent then
-		startStopBtn.Text = "ЗАПУСТИТЬ AUTOFARM"
+		startStopBtn.Text = tr("start_btn")
 		startStopBtn.BackgroundColor3 = Theme.Success
 	end
-	updateStatus("Остановлен", Theme.Muted)
+	updateStatusKey("stopped", nil, Theme.Muted)
 end
 
 local function startAutoFarm()
@@ -1470,16 +1835,16 @@ local function startAutoFarm()
 	Stats.GoldInitialized = true
 
 	if not isDestroyed and startStopBtn and startStopBtn.Parent then
-		startStopBtn.Text = "ОСТАНОВИТЬ AUTOFARM"
+		startStopBtn.Text = tr("stop_btn")
 		startStopBtn.BackgroundColor3 = Theme.Danger
 	end
-	updateStatus("Запуск цикла...", Theme.Accent)
+	updateStatusKey("starting", nil, Theme.Accent)
 
 	task.spawn(function()
 		while Config.Enabled and not isDestroyed do
 			local hrp, hum = waitForFreshCharacter(12)
 			if not hrp or not hum then
-				updateStatus("Ожидание респавна...", Theme.Muted)
+				updateStatusKey("waiting_respawn", nil, Theme.Muted)
 				task.wait(0.5)
 				continue
 			end
@@ -1499,19 +1864,19 @@ local function startAutoFarm()
 
 				local effectiveMode = stepInfo.mode or Config.MoveMode
 				if stepIdx == 1 then
-					updateStatus(string.format("Этап %d/%d (Teleport • бафф)", stepIdx, totalSteps), Theme.Gold)
+					updateStatusKey("stage_buff", { stepIdx, totalSteps }, Theme.Gold)
 					if not teleportStaticToPos(stepInfo.pos, FIRST_STAGE_HOLD_TIME) then
 						completedRoute = false
 						break
 					end
 				elseif effectiveMode == "Teleport" then
-					updateStatus(string.format("Этап %d/%d (Teleport)", stepIdx, totalSteps), Theme.Gold)
+					updateStatusKey("stage", { stepIdx, totalSteps, "Teleport" }, Theme.Gold)
 					if not teleportStaticToPos(stepInfo.pos) then
 						completedRoute = false
 						break
 					end
 				else
-					updateStatus(string.format("Этап %d/%d (Flight)", stepIdx, totalSteps), Theme.Accent)
+					updateStatusKey("stage", { stepIdx, totalSteps, "Flight" }, Theme.Accent)
 					if not flyToPos(stepInfo.pos) then
 						completedRoute = false
 						break
@@ -1522,7 +1887,7 @@ local function startAutoFarm()
 			if not Config.Enabled then break end
 
 			if completedRoute and getAliveRoot() then
-				updateStatus("Завершение круга -> ресет...", Theme.Gold)
+				updateStatusKey("finish_reset", nil, Theme.Gold)
 				task.wait(0.6)
 				syncGoldDelta()
 				instantResetCharacter()
@@ -1536,13 +1901,13 @@ local function startAutoFarm()
 				end
 
 				if not Config.Enabled then break end
-				updateStatus("Ожидание нового персонажа...", Theme.Muted)
+				updateStatusKey("waiting_char", nil, Theme.Muted)
 				waitForFreshCharacter(10)
 				task.wait(Config.CycleCooldown)
 			else
 				syncGoldDelta()
 				cleanupMovementAndPlatforms()
-				updateStatus("Восстановление после ресета...", Theme.Muted)
+				updateStatusKey("recovering", nil, Theme.Muted)
 				waitForFreshCharacter(10)
 				task.wait(0.5)
 			end
@@ -1630,6 +1995,7 @@ trackConn(hideBtn.MouseButton1Click:Connect(function()
 end))
 
 trackConn(closeBtn.MouseButton1Click:Connect(function()
+	saveConfigToWorkspace()
 	Config.Enabled = false
 	cleanupMovementAndPlatforms()
 	isDestroyed = true
