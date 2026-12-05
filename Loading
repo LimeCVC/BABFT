@@ -4,7 +4,6 @@ local UserInputService = game:GetService("UserInputService")
 local SoundService = game:GetService("SoundService")
 local CoreGui = game:GetService("CoreGui")
 
--- Копируем ссылку в буфер обмена при запуске лоадера
 pcall(function()
     if setclipboard then
         setclipboard("https://t.me/BABFT")
@@ -29,6 +28,7 @@ local MUTED = Color3.fromRGB(138, 145, 158)
 local ACCENT = Color3.fromRGB(234, 138, 46)
 local GREEN = Color3.fromRGB(34, 197, 94)
 local BLUE = Color3.fromRGB(56, 189, 248)
+local PURPLE = Color3.fromRGB(168, 85, 247)
 local FONT = Enum.Font.GothamBold
 
 local function sfx(id, vol, pitch)
@@ -50,8 +50,8 @@ sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 sg.Parent = guiParent
 
 local main = Instance.new("CanvasGroup")
-main.Size = UDim2.new(0, 290, 0, 208)
-main.Position = UDim2.new(0.5, -145, 0.5, -104)
+main.Size = UDim2.new(0, 290, 0, 260)
+main.Position = UDim2.new(0.5, -145, 0.5, -130)
 main.BackgroundColor3 = BG
 main.BackgroundTransparency = 0.08
 main.BorderSizePixel = 0
@@ -226,6 +226,7 @@ end
 makeBtn(48, "V6.0", "BETA", ACCENT, "https://raw.githubusercontent.com/LimeCVC/BABFT/refs/heads/main/V6.0-BETA.lua")
 makeBtn(100, "V5", "STABLE", GREEN, "https://raw.githubusercontent.com/LimeCVC/BABFT/refs/heads/main/V5.1.lua")
 makeBtn(152, "AccountStat", "STATS", BLUE, "https://raw.githubusercontent.com/LimeCVC/BABFT/refs/heads/main/StatTab")
+makeBtn(204, "AutoFarm", "NEW", PURPLE, "https://raw.githubusercontent.com/LimeCVC/BABFT/refs/heads/main/AutoFarm")
 
 sfx("78897892629188", 0.25, 1.15)
 TweenService:Create(main, TweenInfo.new(0.2), {GroupTransparency = 0}):Play()
