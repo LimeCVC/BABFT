@@ -1,0 +1,3218 @@
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextChatService = game:GetService("TextChatService")
+local CoreGui = game:GetService("CoreGui")
+
+local lp = Players.LocalPlayer or Players:WaitForChild("LocalPlayer", 30)
+local guiParent = (gethui and gethui()) or CoreGui or lp:WaitForChild("PlayerGui")
+
+if guiParent:FindFirstChild("Win11_Taskbar_UI") then
+    guiParent.Win11_Taskbar_UI:Destroy()
+end
+
+local sg = Instance.new("ScreenGui")
+sg.Name = "Win11_Taskbar_UI"
+sg.ResetOnSpawn = false
+sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+sg.Parent = guiParent
+
+-- =========================================================
+-- ГРАФИКА И UI-ХЕЛПЕРЫ
+-- =========================================================
+local function corner(inst, r)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, r)
+    c.Parent = inst
+    return c
+end
+
+local function stroke(inst, col, thick, trans)
+    local s = Instance.new("UIStroke")
+    s.Color = col or Color3.fromRGB(125, 211, 252)
+    s.Thickness = thick or 1
+    s.Transparency = trans or 0.4
+    s.Parent = inst
+    return s
+end
+
+local function grad(inst, c1, c2, rot)
+    local g = Instance.new("UIGradient")
+    g.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, c1),
+        ColorSequenceKeypoint.new(1, c2)
+    })
+    g.Rotation = rot or 90
+    g.Parent = inst
+    return g
+end
+
+local function makeDraggable(handle, target)
+    local dragging, dragInput, dragStart, startPos
+    handle.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = inp.Position
+            startPos = target.Position
+            inp.Changed:Connect(function()
+                if inp.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    handle.InputChanged:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+            dragInput = inp
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(inp)
+        if inp == dragInput and dragging then
+            local d = inp.Position - dragStart
+            target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end)
+end
+
+-- Фирменный логотип Discord
+local function buildDiscordLogo(parent, zBase, scale)
+    local sc = scale or 1
+    local holder = Instance.new("Frame")
+    holder.Size = UDim2.new(1, 0, 1, 0)
+    holder.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
+    holder.BorderSizePixel = 0
+    holder.ZIndex = zBase
+    holder.Parent = parent
+    corner(holder, math.max(5, math.floor(8 * sc)))
+    grad(holder, Color3.fromRGB(108, 122, 255), Color3.fromRGB(71, 82, 196), 135)
+
+    local body = Instance.new("Frame")
+    body.Size = UDim2.new(0, math.floor(18 * sc), 0, math.floor(12 * sc))
+    body.Position = UDim2.new(0.5, -math.floor(9 * sc), 0.5, -math.floor(6 * sc))
+    body.BackgroundColor3 = Color3.new(1, 1, 1)
+    body.BorderSizePixel = 0
+    body.ZIndex = zBase + 1
+    body.Parent = holder
+    corner(body, math.floor(5 * sc))
+
+    for _, side in ipairs({-1, 1}) do
+        local ear = Instance.new("Frame")
+        ear.Size = UDim2.new(0, math.floor(5 * sc), 0, math.floor(3 * sc))
+        ear.Position = UDim2.new(0.5 + side * 0.22, -math.floor(2.5 * sc), 0, -math.floor(1.5 * sc))
+        ear.Rotation = side * -18
+        ear.BackgroundColor3 = Color3.new(1, 1, 1)
+        ear.BorderSizePixel = 0
+        ear.ZIndex = zBase + 1
+        ear.Parent = body
+        corner(ear, 2)
+
+        local eye = Instance.new("Frame")
+        eye.Size = UDim2.new(0, math.max(3, math.floor(4.2 * sc)), 0, math.max(3, math.floor(4.2 * sc)))
+        eye.Position = UDim2.new(0.5 + side * 0.22, -math.max(1.5, math.floor(2.1 * sc)), 0.5, -math.max(1.5, math.floor(2.1 * sc)))
+        eye.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
+        eye.BorderSizePixel = 0
+        eye.ZIndex = zBase + 2
+        eye.Parent = body
+        corner(eye, 10)
+    end
+end
+
+-- Фирменный логотип YouTube
+local function buildYouTubeLogo(parent, zBase, scale)
+    local sc = scale or 1
+    local box = Instance.new("Frame")
+    box.Size = UDim2.new(0, math.floor(22 * sc), 0, math.floor(15 * sc))
+    box.Position = UDim2.new(0.5, -math.floor(11 * sc), 0.5, -math.floor(7.5 * sc))
+    box.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+    box.BorderSizePixel = 0
+    box.ZIndex = zBase
+    box.Parent = parent
+    corner(box, math.floor(4 * sc))
+    grad(box, Color3.fromRGB(255, 45, 45), Color3.fromRGB(204, 0, 0), 135)
+
+    local triHolder = Instance.new("Frame")
+    triHolder.Size = UDim2.new(0, math.floor(7 * sc), 0, math.floor(8 * sc))
+    triHolder.Position = UDim2.new(0.5, -math.floor(3 * sc), 0.5, -math.floor(4 * sc))
+    triHolder.BackgroundTransparency = 1
+    triHolder.ZIndex = zBase + 1
+    triHolder.Parent = box
+
+    local steps = {
+        {y = 0, h = 8, w = 2},
+        {y = 1.5, h = 5, w = 2},
+        {y = 3, h = 2, w = 2}
+    }
+    for i, stp in ipairs(steps) do
+        local bar = Instance.new("Frame")
+        bar.Size = UDim2.new(0, math.max(1.5, stp.w * sc), 0, math.max(1.5, stp.h * sc))
+        bar.Position = UDim2.new(0, (i - 1) * math.max(1.5, 2 * sc), 0, stp.y * sc)
+        bar.BackgroundColor3 = Color3.new(1, 1, 1)
+        bar.BorderSizePixel = 0
+        bar.ZIndex = zBase + 2
+        bar.Parent = triHolder
+    end
+end
+
+-- Логотип TikTok
+local function buildTikTokLogo(parent, zBase, scale)
+    local sc = scale or 1
+    local box = Instance.new("Frame")
+    box.Size = UDim2.new(1, 0, 1, 0)
+    box.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+    box.BorderSizePixel = 0
+    box.ZIndex = zBase
+    box.Parent = parent
+    corner(box, math.max(5, math.floor(8 * sc)))
+
+    local function drawNote(ox, oy, col, zOff)
+        local stem = Instance.new("Frame")
+        stem.Size = UDim2.new(0, math.max(2, math.floor(3 * sc)), 0, math.floor(12 * sc))
+        stem.Position = UDim2.new(0.5, math.floor((2 + ox) * sc), 0.5, math.floor((-7 + oy) * sc))
+        stem.BackgroundColor3 = col
+        stem.BorderSizePixel = 0
+        stem.ZIndex = zBase + zOff
+        stem.Parent = box
+
+        local hook = Instance.new("Frame")
+        hook.Size = UDim2.new(0, math.floor(6 * sc), 0, math.max(2, math.floor(3 * sc)))
+        hook.Position = UDim2.new(0.5, math.floor((2 + ox) * sc), 0.5, math.floor((-7 + oy) * sc))
+        hook.Rotation = 18
+        hook.BackgroundColor3 = col
+        hook.BorderSizePixel = 0
+        hook.ZIndex = zBase + zOff
+        hook.Parent = box
+        corner(hook, 2)
+
+        local head = Instance.new("Frame")
+        head.Size = UDim2.new(0, math.floor(7 * sc), 0, math.floor(6 * sc))
+        head.Position = UDim2.new(0.5, math.floor((-3 + ox) * sc), 0.5, math.floor((2 + oy) * sc))
+        head.BackgroundColor3 = col
+        head.BorderSizePixel = 0
+        head.ZIndex = zBase + zOff
+        head.Parent = box
+        corner(head, 10)
+    end
+
+    drawNote(-1.4, -0.8, Color3.fromRGB(37, 244, 238), 1)
+    drawNote(1.4, 0.8, Color3.fromRGB(254, 44, 85), 1)
+    drawNote(0, 0, Color3.new(1, 1, 1), 2)
+end
+
+-- Логотип Paint
+local function buildPaintLogo(parent, zBase, scale)
+    local sc = scale or 1
+    local box = Instance.new("Frame")
+    box.Size = UDim2.new(1, 0, 1, 0)
+    box.BackgroundColor3 = Color3.fromRGB(34, 42, 62)
+    box.BorderSizePixel = 0
+    box.ZIndex = zBase
+    box.Parent = parent
+    corner(box, math.max(5, math.floor(8 * sc)))
+    grad(box, Color3.fromRGB(56, 189, 248), Color3.fromRGB(30, 64, 175), 135)
+
+    local pal = Instance.new("Frame")
+    pal.Size = UDim2.new(0, math.floor(18 * sc), 0, math.floor(14 * sc))
+    pal.Position = UDim2.new(0.5, -math.floor(9 * sc), 0.5, -math.floor(7 * sc))
+    pal.BackgroundColor3 = Color3.fromRGB(254, 243, 199)
+    pal.BorderSizePixel = 0
+    pal.ZIndex = zBase + 1
+    pal.Parent = box
+    corner(pal, math.floor(7 * sc))
+
+    local dots = {
+        {x = -4, y = -2, c = Color3.fromRGB(239, 68, 68)},
+        {x = 2,  y = -3, c = Color3.fromRGB(34, 197, 94)},
+        {x = 4,  y = 2,  c = Color3.fromRGB(59, 130, 246)}
+    }
+    for _, d in ipairs(dots) do
+        local dt = Instance.new("Frame")
+        dt.Size = UDim2.new(0, math.max(3, math.floor(3.5 * sc)), 0, math.max(3, math.floor(3.5 * sc)))
+        dt.Position = UDim2.new(0.5, math.floor(d.x * sc), 0.5, math.floor(d.y * sc))
+        dt.BackgroundColor3 = d.c
+        dt.BorderSizePixel = 0
+        dt.ZIndex = zBase + 2
+        dt.Parent = pal
+        corner(dt, 10)
+    end
+end
+
+-- Логотип DOOM (огненно-стальной логотип 1993)
+local function buildDoomLogo(parent, zBase, scale)
+    local sc = scale or 1
+    local box = Instance.new("Frame")
+    box.Size = UDim2.new(1, 0, 1, 0)
+    box.BackgroundColor3 = Color3.fromRGB(28, 10, 10)
+    box.BorderSizePixel = 0
+    box.ZIndex = zBase
+    box.Parent = parent
+    corner(box, math.max(5, math.floor(8 * sc)))
+    grad(box, Color3.fromRGB(153, 27, 27), Color3.fromRGB(24, 10, 10), 90)
+    stroke(box, Color3.fromRGB(251, 191, 36), 1.1, 0.25)
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 1, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = "DOOM"
+    lbl.TextColor3 = Color3.fromRGB(254, 215, 102)
+    lbl.TextSize = math.max(7, math.floor(8.5 * sc))
+    lbl.Font = Enum.Font.Arcade
+    lbl.ZIndex = zBase + 1
+    lbl.Parent = box
+end
+
+-- Кнопки управления окном: полосочка (—), квадратик (☐), крестик (✕)
+local function createWinControls(topBar, zBase, onMin, onMax, onClose)
+    local box = Instance.new("Frame")
+    box.Size = UDim2.new(0, 78, 1, 0)
+    box.Position = UDim2.new(1, -82, 0, 0)
+    box.BackgroundTransparency = 1
+    box.ZIndex = zBase + 2
+    box.Parent = topBar
+
+    local function slot(x, hoverCol, fn)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(0, 24, 0, 20)
+        b.Position = UDim2.new(0, x, 0.5, -10)
+        b.BackgroundColor3 = hoverCol
+        b.BackgroundTransparency = 1
+        b.Text = ""
+        b.AutoButtonColor = false
+        b.ZIndex = zBase + 3
+        b.Parent = box
+        corner(b, 5)
+        b.MouseEnter:Connect(function()
+            TweenService:Create(b, TweenInfo.new(0.12), {BackgroundTransparency = 0.15}):Play()
+        end)
+        b.MouseLeave:Connect(function()
+            TweenService:Create(b, TweenInfo.new(0.12), {BackgroundTransparency = 1}):Play()
+        end)
+        b.MouseButton1Click:Connect(fn)
+        return b
+    end
+
+    local bMin = slot(0, Color3.fromRGB(100, 116, 139), onMin)
+    local line = Instance.new("Frame")
+    line.Size = UDim2.new(0, 10, 0, 1.6)
+    line.Position = UDim2.new(0.5, -5, 0.5, 0)
+    line.BackgroundColor3 = Color3.fromRGB(226, 232, 240)
+    line.BorderSizePixel = 0
+    line.ZIndex = zBase + 4
+    line.Parent = bMin
+
+    local bMax = slot(26, Color3.fromRGB(100, 116, 139), onMax)
+    local sq = Instance.new("Frame")
+    sq.Size = UDim2.new(0, 9, 0, 9)
+    sq.Position = UDim2.new(0.5, -4.5, 0.5, -4.5)
+    sq.BackgroundTransparency = 1
+    sq.BorderSizePixel = 0
+    sq.ZIndex = zBase + 4
+    sq.Parent = bMax
+    stroke(sq, Color3.fromRGB(226, 232, 240), 1.4, 0)
+
+    local bClose = slot(52, Color3.fromRGB(239, 68, 68), onClose)
+    for _, ang in ipairs({45, -45}) do
+        local bar = Instance.new("Frame")
+        bar.Size = UDim2.new(0, 12, 0, 1.7)
+        bar.Position = UDim2.new(0.5, -6, 0.5, -0.85)
+        bar.Rotation = ang
+        bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        bar.BorderSizePixel = 0
+        bar.ZIndex = zBase + 4
+        bar.Parent = bClose
+    end
+end
+
+-- =========================================================
+-- ОСНОВНОЕ ОКНО WINDOWS 11
+-- =========================================================
+local BASE_W, BASE_H = 680, 412
+local currentScale = 1.0
+local isMinimized = false
+local isFullscreen = false
+local savedPos = UDim2.new(0.5, -BASE_W / 2, 0.5, -BASE_H / 2)
+local savedScale = 1.0
+
+local win = Instance.new("Frame")
+win.Size = UDim2.new(0, BASE_W, 0, BASE_H)
+win.Position = savedPos
+win.BackgroundColor3 = Color3.fromRGB(10, 17, 36)
+win.BorderSizePixel = 0
+win.ClipsDescendants = true
+win.Parent = sg
+corner(win, 14)
+stroke(win, Color3.fromRGB(96, 165, 250), 1.4, 0.35)
+grad(win, Color3.fromRGB(9, 15, 34), Color3.fromRGB(18, 36, 78), 40)
+
+local uiScale = Instance.new("UIScale")
+uiScale.Scale = 1.0
+uiScale.Parent = win
+
+local desktopArea = Instance.new("Frame")
+desktopArea.Size = UDim2.new(1, 0, 1, -28)
+desktopArea.Position = UDim2.new(0, 0, 0, 28)
+desktopArea.BackgroundTransparency = 1
+desktopArea.ClipsDescendants = true
+desktopArea.ZIndex = 1
+desktopArea.Parent = win
+
+-- Обои Windows 11 Bloom
+local bloomContainer = Instance.new("Frame")
+bloomContainer.Size = UDim2.new(0, 310, 0, 240)
+bloomContainer.Position = UDim2.new(0.5, -145, 0.46, -120)
+bloomContainer.BackgroundTransparency = 1
+bloomContainer.ZIndex = 1
+bloomContainer.Parent = desktopArea
+
+local petals = {
+    {sz = {185, 135}, pos = {10, 62}, rot = -24, c1 = Color3.fromRGB(29, 78, 216), c2 = Color3.fromRGB(56, 189, 248), tr = 0.25},
+    {sz = {195, 140}, pos = {88, 28}, rot = 18, c1 = Color3.fromRGB(37, 99, 235), c2 = Color3.fromRGB(125, 211, 252), tr = 0.22},
+    {sz = {170, 125}, pos = {115, 86}, rot = 34, c1 = Color3.fromRGB(14, 165, 233), c2 = Color3.fromRGB(186, 230, 253), tr = 0.32},
+    {sz = {150, 110}, pos = {42, 92}, rot = -42, c1 = Color3.fromRGB(30, 64, 175), c2 = Color3.fromRGB(96, 165, 250), tr = 0.28},
+    {sz = {115, 88},  pos = {96, 68}, rot = 8,   c1 = Color3.fromRGB(147, 197, 253), c2 = Color3.fromRGB(224, 242, 254), tr = 0.42}
+}
+
+for idx, pt in ipairs(petals) do
+    local leaf = Instance.new("Frame")
+    leaf.Size = UDim2.new(0, pt.sz[1], 0, pt.sz[2])
+    leaf.Position = UDim2.new(0, pt.pos[1], 0, pt.pos[2])
+    leaf.Rotation = pt.rot
+    leaf.BackgroundColor3 = Color3.new(1, 1, 1)
+    leaf.BackgroundTransparency = pt.tr
+    leaf.BorderSizePixel = 0
+    leaf.ZIndex = 1 + idx
+    leaf.Parent = bloomContainer
+    corner(leaf, 90)
+    grad(leaf, pt.c1, pt.c2, 130)
+    stroke(leaf, Color3.fromRGB(186, 230, 253), 1, 0.72)
+end
+
+local topBar = Instance.new("Frame")
+topBar.Size = UDim2.new(1, 0, 0, 28)
+topBar.BackgroundColor3 = Color3.fromRGB(10, 14, 26)
+topBar.BackgroundTransparency = 0.18
+topBar.BorderSizePixel = 0
+topBar.ZIndex = 25
+topBar.Parent = win
+
+local topTitle = Instance.new("TextLabel")
+topTitle.Size = UDim2.new(1, -100, 1, 0)
+topTitle.Position = UDim2.new(0, 12, 0, 0)
+topTitle.BackgroundTransparency = 1
+topTitle.Text = "Windows 11"
+topTitle.TextColor3 = Color3.fromRGB(241, 245, 249)
+topTitle.TextSize = 11
+topTitle.Font = Enum.Font.GothamBold
+topTitle.TextXAlignment = Enum.TextXAlignment.Left
+topTitle.ZIndex = 26
+topTitle.Parent = topBar
+
+makeDraggable(topBar, win)
+
+local resizeHandle
+
+local function toggleMinimize()
+    if not isMinimized then
+        isMinimized = true
+        desktopArea.Visible = false
+        if resizeHandle then resizeHandle.Visible = false end
+        TweenService:Create(win, TweenInfo.new(0.16), {
+            Size = UDim2.new(0, BASE_W, 0, 28)
+        }):Play()
+    else
+        isMinimized = false
+        desktopArea.Visible = true
+        if resizeHandle then resizeHandle.Visible = not isFullscreen end
+        TweenService:Create(win, TweenInfo.new(0.16), {
+            Size = UDim2.new(0, BASE_W, 0, BASE_H)
+        }):Play()
+    end
+end
+
+local function toggleFullscreen()
+    if isMinimized then toggleMinimize() end
+    local vp = sg.AbsoluteSize
+    if not isFullscreen then
+        savedPos = win.Position
+        savedScale = currentScale
+        isFullscreen = true
+        if resizeHandle then resizeHandle.Visible = false end
+        local fitScale = math.min((vp.X - 16) / BASE_W, (vp.Y - 16) / BASE_H)
+        currentScale = math.max(0.6, fitScale)
+        uiScale.Scale = currentScale
+        win.Position = UDim2.new(0.5, -(BASE_W * currentScale) / 2, 0.5, -(BASE_H * currentScale) / 2)
+    else
+        isFullscreen = false
+        currentScale = savedScale
+        uiScale.Scale = currentScale
+        win.Position = savedPos
+        if resizeHandle then resizeHandle.Visible = true end
+    end
+end
+
+createWinControls(topBar, 26, toggleMinimize, toggleFullscreen, function() sg:Destroy() end)
+
+resizeHandle = Instance.new("TextButton")
+resizeHandle.Size = UDim2.new(0, 14, 0, 14)
+resizeHandle.Position = UDim2.new(1, -15, 1, -15)
+resizeHandle.BackgroundTransparency = 1
+resizeHandle.Text = ""
+resizeHandle.AutoButtonColor = false
+resizeHandle.ZIndex = 40
+resizeHandle.Parent = win
+
+for i = 1, 3 do
+    local tick = Instance.new("Frame")
+    tick.Size = UDim2.new(0, i * 3 + 2, 0, 1.4)
+    tick.Position = UDim2.new(1, -(i * 3 + 3), 1, -(i * 2 + 2))
+    tick.Rotation = -45
+    tick.BackgroundColor3 = Color3.fromRGB(186, 230, 253)
+    tick.BackgroundTransparency = 0.25
+    tick.BorderSizePixel = 0
+    tick.ZIndex = 41
+    tick.Parent = resizeHandle
+end
+
+do
+    local resizing = false
+    local startMouse, startSc
+    resizeHandle.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            if isFullscreen or isMinimized then return end
+            resizing = true
+            startMouse = inp.Position
+            startSc = currentScale
+            inp.Changed:Connect(function()
+                if inp.UserInputState == Enum.UserInputState.End then resizing = false end
+            end)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(inp)
+        if resizing and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+            local delta = inp.Position - startMouse
+            local diagDelta = (delta.X + delta.Y) * 0.5
+            local newScale = math.clamp(startSc + (diagDelta / BASE_W), 0.65, 1.75)
+            currentScale = newScale
+            uiScale.Scale = newScale
+        end
+    end)
+end
+
+-- Конструктор окон приложений
+local function makeApp(cfg)
+    local frame = Instance.new("Frame")
+    frame.Size = cfg.size
+    frame.Position = cfg.pos
+    frame.BackgroundColor3 = cfg.bg or Color3.fromRGB(18, 22, 33)
+    frame.BorderSizePixel = 0
+    frame.Visible = false
+    frame.ClipsDescendants = true
+    frame.ZIndex = cfg.z or 10
+    frame.Parent = desktopArea
+    corner(frame, 10)
+    stroke(frame, cfg.border or Color3.fromRGB(56, 189, 248), 1.2, 0.35)
+    grad(frame, cfg.g1 or Color3.fromRGB(24, 29, 44), cfg.g2 or Color3.fromRGB(13, 16, 26), 135)
+
+    local z = cfg.z or 10
+    local hdr = Instance.new("Frame")
+    hdr.Size = UDim2.new(1, 0, 0, 28)
+    hdr.BackgroundColor3 = Color3.fromRGB(12, 15, 24)
+    hdr.BackgroundTransparency = 0.15
+    hdr.BorderSizePixel = 0
+    hdr.ZIndex = z + 1
+    hdr.Parent = frame
+
+    if cfg.logoType == "discord" then
+        local ic = Instance.new("Frame")
+        ic.Size = UDim2.new(0, 18, 0, 18)
+        ic.Position = UDim2.new(0, 8, 0.5, -9)
+        ic.BackgroundTransparency = 1
+        ic.ZIndex = z + 2
+        ic.Parent = hdr
+        buildDiscordLogo(ic, z + 2, 0.72)
+    elseif cfg.logoType == "youtube" then
+        local ic = Instance.new("Frame")
+        ic.Size = UDim2.new(0, 22, 0, 16)
+        ic.Position = UDim2.new(0, 8, 0.5, -8)
+        ic.BackgroundTransparency = 1
+        ic.ZIndex = z + 2
+        ic.Parent = hdr
+        buildYouTubeLogo(ic, z + 2, 0.85)
+    elseif cfg.logoType == "tiktok" then
+        local ic = Instance.new("Frame")
+        ic.Size = UDim2.new(0, 18, 0, 18)
+        ic.Position = UDim2.new(0, 8, 0.5, -9)
+        ic.BackgroundTransparency = 1
+        ic.ZIndex = z + 2
+        ic.Parent = hdr
+        buildTikTokLogo(ic, z + 2, 0.72)
+    elseif cfg.logoType == "paint" then
+        local ic = Instance.new("Frame")
+        ic.Size = UDim2.new(0, 18, 0, 18)
+        ic.Position = UDim2.new(0, 8, 0.5, -9)
+        ic.BackgroundTransparency = 1
+        ic.ZIndex = z + 2
+        ic.Parent = hdr
+        buildPaintLogo(ic, z + 2, 0.72)
+    elseif cfg.logoType == "doom" then
+        local ic = Instance.new("Frame")
+        ic.Size = UDim2.new(0, 24, 0, 18)
+        ic.Position = UDim2.new(0, 8, 0.5, -9)
+        ic.BackgroundTransparency = 1
+        ic.ZIndex = z + 2
+        ic.Parent = hdr
+        buildDoomLogo(ic, z + 2, 0.75)
+    end
+
+    local titleX = (cfg.logoType and 36) or 10
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -(titleX + 84), 1, 0)
+    lbl.Position = UDim2.new(0, titleX, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = cfg.title
+    lbl.TextColor3 = Color3.fromRGB(241, 245, 249)
+    lbl.TextSize = 11
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.ZIndex = z + 2
+    lbl.Parent = hdr
+
+    makeDraggable(hdr, frame)
+
+    local normS, normP, isMax = cfg.size, cfg.pos, false
+
+    local api = {
+        frame = frame,
+        open = function()
+            frame.Visible = true
+            frame.Size = UDim2.new(0, normS.X.Offset * 0.92, 0, normS.Y.Offset * 0.92)
+            TweenService:Create(frame, TweenInfo.new(0.15), {
+                Size = isMax and UDim2.new(1, -188, 1, -54) or normS
+            }):Play()
+        end
+    }
+
+    createWinControls(
+        hdr,
+        z,
+        function()
+            frame.Visible = false
+            if cfg.onHide then cfg.onHide() end
+        end,
+        function()
+            if not isMax then
+                normS, normP, isMax = frame.Size, frame.Position, true
+                TweenService:Create(frame, TweenInfo.new(0.15), {
+                    Size = UDim2.new(1, -188, 1, -54),
+                    Position = UDim2.new(0, 180, 0, 6)
+                }):Play()
+            else
+                isMax = false
+                TweenService:Create(frame, TweenInfo.new(0.15), {Size = normS, Position = normP}):Play()
+            end
+        end,
+        function()
+            frame.Visible = false
+            if cfg.onHide then cfg.onHide() end
+        end
+    )
+
+    return api
+end
+
+-- =========================================================
+-- 1. KNIFE HIT
+-- =========================================================
+local knifeOn = false
+local knifeApp = makeApp({
+    title = "KnifeHit.exe",
+    size = UDim2.new(0, 310, 0, 294),
+    pos = UDim2.new(0, 195, 0, 8),
+    border = Color3.fromRGB(251, 191, 36),
+    z = 12,
+    onHide = function() knifeOn = false end
+})
+
+local kTopInfo = Instance.new("TextLabel")
+kTopInfo.Size = UDim2.new(0.65, 0, 0, 20)
+kTopInfo.Position = UDim2.new(0, 10, 0, 30)
+kTopInfo.BackgroundTransparency = 1
+kTopInfo.Text = "Уровень 1  |  Ножей: 0/3"
+kTopInfo.TextColor3 = Color3.fromRGB(254, 240, 138)
+kTopInfo.TextSize = 11
+kTopInfo.Font = Enum.Font.GothamBold
+kTopInfo.TextXAlignment = Enum.TextXAlignment.Left
+kTopInfo.ZIndex = 13
+kTopInfo.Parent = knifeApp.frame
+
+local kState = Instance.new("TextLabel")
+kState.Size = UDim2.new(0.33, -8, 0, 20)
+kState.Position = UDim2.new(0.67, 0, 0, 30)
+kState.BackgroundTransparency = 1
+kState.Text = "Клик / Space"
+kState.TextColor3 = Color3.fromRGB(186, 230, 253)
+kState.TextSize = 10
+kState.Font = Enum.Font.GothamMedium
+kState.TextXAlignment = Enum.TextXAlignment.Right
+kState.ZIndex = 13
+kState.Parent = knifeApp.frame
+
+local arena = Instance.new("TextButton")
+arena.Size = UDim2.new(0, 286, 0, 232)
+arena.Position = UDim2.new(0, 12, 0, 52)
+arena.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+arena.Text = ""
+arena.AutoButtonColor = false
+arena.BorderSizePixel = 0
+arena.ZIndex = 13
+arena.Parent = knifeApp.frame
+corner(arena, 8)
+stroke(arena, Color3.fromRGB(253, 224, 71), 1.1, 0.45)
+grad(arena, Color3.fromRGB(30, 41, 66), Color3.fromRGB(12, 18, 32), 180)
+
+local LOG_X, LOG_Y, LOG_R = 143, 78, 37
+
+local woodGlow = Instance.new("Frame")
+woodGlow.Size = UDim2.new(0, LOG_R * 2 + 18, 0, LOG_R * 2 + 18)
+woodGlow.Position = UDim2.new(0, LOG_X - LOG_R - 9, 0, LOG_Y - LOG_R - 9)
+woodGlow.BackgroundColor3 = Color3.fromRGB(253, 230, 138)
+woodGlow.BackgroundTransparency = 0.88
+woodGlow.BorderSizePixel = 0
+woodGlow.ZIndex = 14
+woodGlow.Parent = arena
+corner(woodGlow, LOG_R + 9)
+
+local logBody = Instance.new("Frame")
+logBody.Size = UDim2.new(0, LOG_R * 2, 0, LOG_R * 2)
+logBody.Position = UDim2.new(0, LOG_X - LOG_R, 0, LOG_Y - LOG_R)
+logBody.BackgroundColor3 = Color3.fromRGB(238, 194, 138)
+logBody.BorderSizePixel = 0
+logBody.ZIndex = 15
+logBody.Parent = arena
+corner(logBody, LOG_R)
+stroke(logBody, Color3.fromRGB(161, 106, 54), 3.4, 0.05)
+grad(logBody, Color3.fromRGB(254, 235, 198), Color3.fromRGB(205, 152, 92), 135)
+
+for idx, factor in ipairs({0.78, 0.56, 0.34}) do
+    local ring = Instance.new("Frame")
+    ring.Size = UDim2.new(0, LOG_R * 2 * factor, 0, LOG_R * 2 * factor)
+    ring.Position = UDim2.new(0.5, -LOG_R * factor, 0.5, -LOG_R * factor)
+    ring.BackgroundTransparency = 1
+    ring.BorderSizePixel = 0
+    ring.ZIndex = 15 + idx
+    ring.Parent = logBody
+    corner(ring, LOG_R)
+    stroke(ring, Color3.fromRGB(180, 122, 66), 1.2, 0.38)
+end
+
+for ray = 0, 5 do
+    local grain = Instance.new("Frame")
+    grain.Size = UDim2.new(0, 1.3, 0, LOG_R * 1.65)
+    grain.Position = UDim2.new(0.5, -0.65, 0.5, -LOG_R * 0.825)
+    grain.Rotation = ray * 30
+    grain.BackgroundColor3 = Color3.fromRGB(172, 114, 58)
+    grain.BackgroundTransparency = 0.72
+    grain.BorderSizePixel = 0
+    grain.ZIndex = 16
+    grain.Parent = logBody
+end
+
+local centerCap = Instance.new("Frame")
+centerCap.Size = UDim2.new(0, 10, 0, 10)
+centerCap.Position = UDim2.new(0.5, -5, 0.5, -5)
+centerCap.BackgroundColor3 = Color3.fromRGB(254, 249, 231)
+centerCap.BorderSizePixel = 0
+centerCap.ZIndex = 18
+centerCap.Parent = logBody
+corner(centerCap, 10)
+stroke(centerCap, Color3.fromRGB(161, 106, 54), 1.2, 0.25)
+
+local function buildDetailedKnife(parent, width, height, zBase, bladeCol, gripCol)
+    local kf = Instance.new("Frame")
+    kf.Size = UDim2.new(0, width, 0, height)
+    kf.BackgroundTransparency = 1
+    kf.BorderSizePixel = 0
+    kf.ZIndex = zBase
+    kf.Parent = parent
+
+    local gripLen = math.floor(height * 0.34)
+    local grip = Instance.new("Frame")
+    grip.Size = UDim2.new(0, width + 1, 0, gripLen)
+    grip.Position = UDim2.new(0.5, -(width + 1) / 2, 1, -gripLen)
+    grip.BackgroundColor3 = gripCol or Color3.fromRGB(220, 38, 38)
+    grip.BorderSizePixel = 0
+    grip.ZIndex = zBase + 2
+    grip.Parent = kf
+    corner(grip, 2)
+    grad(grip, Color3.fromRGB(248, 113, 113), Color3.fromRGB(153, 27, 27), 90)
+
+    local guard = Instance.new("Frame")
+    guard.Size = UDim2.new(0, width + 4, 0, 3)
+    guard.Position = UDim2.new(0.5, -(width + 4) / 2, 1, -(gripLen + 2))
+    guard.BackgroundColor3 = Color3.fromRGB(251, 191, 36)
+    guard.BorderSizePixel = 0
+    guard.ZIndex = zBase + 3
+    guard.Parent = kf
+    corner(guard, 1)
+
+    local bladeLen = height - gripLen - 1
+    local blade = Instance.new("Frame")
+    blade.Size = UDim2.new(0, width, 0, bladeLen)
+    blade.Position = UDim2.new(0.5, -width / 2, 0, 3)
+    blade.BackgroundColor3 = bladeCol or Color3.fromRGB(226, 232, 240)
+    blade.BorderSizePixel = 0
+    blade.ZIndex = zBase + 1
+    blade.Parent = kf
+    corner(blade, 2)
+    grad(blade, Color3.fromRGB(255, 255, 255), Color3.fromRGB(148, 163, 184), 0)
+
+    local tip = Instance.new("Frame")
+    tip.Size = UDim2.new(0, math.max(3, width - 1), 0, 6)
+    tip.Position = UDim2.new(0.5, -math.max(3, width - 1) / 2, 0, 0)
+    tip.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
+    tip.BorderSizePixel = 0
+    tip.ZIndex = zBase + 2
+    tip.Parent = kf
+    corner(tip, 3)
+
+    local edgeGleam = Instance.new("Frame")
+    edgeGleam.Size = UDim2.new(0, 1.3, 0, math.max(6, bladeLen - 4))
+    edgeGleam.Position = UDim2.new(0.5, -0.65, 0, 4)
+    edgeGleam.BackgroundColor3 = Color3.new(1, 1, 1)
+    edgeGleam.BackgroundTransparency = 0.35
+    edgeGleam.BorderSizePixel = 0
+    edgeGleam.ZIndex = zBase + 3
+    edgeGleam.Parent = kf
+
+    return kf
+end
+
+local throwKnife = buildDetailedKnife(arena, 8, 34, 17, Color3.fromRGB(241, 245, 249), Color3.fromRGB(220, 38, 38))
+throwKnife.Position = UDim2.new(0, LOG_X - 4, 0, 186)
+
+local kLvl, kNeed, kCount = 1, 3, 0
+local kAng, kSpd = 0, 80
+local stuckDegs, stuckSprites = {}, {}
+local isFlying, isPaused = false, false
+
+local function makeStuckSprite(deg)
+    local rad = math.rad(deg + 90)
+    local dist = LOG_R + 10
+    local x = LOG_X + math.cos(rad) * dist
+    local y = LOG_Y + math.sin(rad) * dist
+
+    local sp = buildDetailedKnife(arena, 6, 24, 16, Color3.fromRGB(226, 232, 240), Color3.fromRGB(245, 158, 11))
+    sp.Position = UDim2.new(0, x - 3, 0, y - 12)
+    sp.Rotation = deg
+    return sp
+end
+
+local function redrawStuck()
+    for _, s in ipairs(stuckSprites) do s:Destroy() end
+    table.clear(stuckSprites)
+    for _, d in ipairs(stuckDegs) do
+        table.insert(stuckSprites, makeStuckSprite((d + kAng) % 360))
+    end
+end
+
+local function setupLevel(lvl)
+    kLvl = lvl
+    kNeed = 2 + lvl
+    kCount = 0
+    isFlying = false
+    isPaused = false
+    kAng = 0
+    local dir = (lvl % 3 == 0) and -1 or 1
+    kSpd = (78 + math.min(110, (lvl - 1) * 14)) * dir
+
+    for _, s in ipairs(stuckSprites) do s:Destroy() end
+    table.clear(stuckSprites)
+    table.clear(stuckDegs)
+
+    if lvl >= 3 then
+        local pre = math.min(2, lvl - 2)
+        for i = 1, pre do
+            table.insert(stuckDegs, (i * 140) % 360)
+        end
+    end
+    redrawStuck()
+
+    throwKnife.Position = UDim2.new(0, LOG_X - 4, 0, 186)
+    kTopInfo.Text = string.format("Уровень %d  |  Ножей: %d/%d", kLvl, kCount, kNeed)
+    kState.Text = "Вонзи ножи!"
+    kState.TextColor3 = Color3.fromRGB(186, 230, 253)
+end
+
+local function shortestAngleDiff(a, b)
+    return math.abs((a - b + 180) % 360 - 180)
+end
+
+local function shootKnife()
+    if not knifeOn or not knifeApp.frame.Visible or isFlying or isPaused then return end
+    isFlying = true
+
+    local hitY = LOG_Y + LOG_R + 12
+    local startY = 186
+    local dur = 0.09
+    local t = 0
+
+    task.spawn(function()
+        while isFlying and t < dur and sg.Parent do
+            t += task.wait()
+            local alpha = math.clamp(t / dur, 0, 1)
+            throwKnife.Position = UDim2.new(0, LOG_X - 4, 0, startY + (hitY - startY) * alpha)
+        end
+        if not sg.Parent or not isFlying then return end
+        isFlying = false
+        throwKnife.Position = UDim2.new(0, LOG_X - 4, 0, 186)
+
+        local hitLocalDeg = (0 - kAng) % 360
+        local hitExisting = false
+        for _, sd in ipairs(stuckDegs) do
+            if shortestAngleDiff(hitLocalDeg, sd) < 8 then
+                hitExisting = true
+                break
+            end
+        end
+
+        if hitExisting then
+            isPaused = true
+            kState.Text = "Попал в нож!"
+            kState.TextColor3 = Color3.fromRGB(248, 113, 113)
+            task.wait(0.8)
+            if knifeOn and knifeApp.frame.Visible then setupLevel(kLvl) end
+        else
+            table.insert(stuckDegs, hitLocalDeg)
+            kCount += 1
+            kTopInfo.Text = string.format("Уровень %d  |  Ножей: %d/%d", kLvl, kCount, kNeed)
+            redrawStuck()
+
+            if kCount >= kNeed then
+                isPaused = true
+                kState.Text = "Уровень пройден!"
+                kState.TextColor3 = Color3.fromRGB(74, 222, 128)
+                task.wait(0.75)
+                if knifeOn and knifeApp.frame.Visible then setupLevel(kLvl + 1) end
+            end
+        end
+    end)
+end
+
+arena.MouseButton1Click:Connect(shootKnife)
+UserInputService.InputBegan:Connect(function(inp, gp)
+    if gp then return end
+    if knifeOn and knifeApp.frame.Visible and inp.KeyCode == Enum.KeyCode.Space then
+        shootKnife()
+    end
+end)
+
+task.spawn(function()
+    while sg.Parent do
+        local dt = task.wait(0.02)
+        if knifeOn and knifeApp.frame.Visible and not isPaused then
+            kAng = (kAng + kSpd * dt) % 360
+            logBody.Rotation = kAng
+            redrawStuck()
+        end
+    end
+end)
+
+-- =========================================================
+-- 2. SNAKE.EXE
+-- =========================================================
+local snakeOn = false
+local snakeApp = makeApp({
+    title = "Snake.exe",
+    size = UDim2.new(0, 276, 0, 250),
+    pos = UDim2.new(0, 205, 0, 22),
+    border = Color3.fromRGB(34, 197, 94),
+    z = 11,
+    onHide = function() snakeOn = false end
+})
+
+local sLbl = Instance.new("TextLabel")
+sLbl.Size = UDim2.new(1, -16, 0, 20)
+sLbl.Position = UDim2.new(0, 8, 0, 30)
+sLbl.BackgroundTransparency = 1
+sLbl.Text = "Счёт: 0  •  WASD / Стрелки"
+sLbl.TextColor3 = Color3.fromRGB(74, 222, 128)
+sLbl.TextSize = 11
+sLbl.Font = Enum.Font.GothamBold
+sLbl.TextXAlignment = Enum.TextXAlignment.Left
+sLbl.ZIndex = 12
+sLbl.Parent = snakeApp.frame
+
+local sGrid = Instance.new("Frame")
+sGrid.Size = UDim2.new(0, 240, 0, 180)
+sGrid.Position = UDim2.new(0, 18, 0, 54)
+sGrid.BackgroundColor3 = Color3.fromRGB(9, 14, 24)
+sGrid.BorderSizePixel = 0
+sGrid.ZIndex = 12
+sGrid.Parent = snakeApp.frame
+corner(sGrid, 7)
+stroke(sGrid, Color3.fromRGB(34, 197, 94), 1.1, 0.45)
+
+local COLS, ROWS, CELL = 16, 12, 15
+for r = 1, ROWS - 1 do
+    local hl = Instance.new("Frame")
+    hl.Size = UDim2.new(1, 0, 0, 1)
+    hl.Position = UDim2.new(0, 0, 0, r * CELL)
+    hl.BackgroundColor3 = Color3.fromRGB(56, 189, 248)
+    hl.BackgroundTransparency = 0.92
+    hl.BorderSizePixel = 0
+    hl.ZIndex = 12
+    hl.Parent = sGrid
+end
+for c = 1, COLS - 1 do
+    local vl = Instance.new("Frame")
+    vl.Size = UDim2.new(0, 1, 1, 0)
+    vl.Position = UDim2.new(0, c * CELL, 0, 0)
+    vl.BackgroundColor3 = Color3.fromRGB(56, 189, 248)
+    vl.BackgroundTransparency = 0.92
+    vl.BorderSizePixel = 0
+    vl.ZIndex = 12
+    vl.Parent = sGrid
+end
+
+local snakeCells, snakeNodes = {}, {}
+local sDir, sNext = {x = 1, y = 0}, {x = 1, y = 0}
+local apple = {x = 10, y = 6}
+local sPts = 0
+
+local appleUi = Instance.new("Frame")
+appleUi.Size = UDim2.new(0, CELL - 2, 0, CELL - 2)
+appleUi.BackgroundColor3 = Color3.fromRGB(244, 63, 94)
+appleUi.BorderSizePixel = 0
+appleUi.ZIndex = 14
+appleUi.Parent = sGrid
+corner(appleUi, CELL)
+
+local function placeApple()
+    apple.x = math.random(0, COLS - 1)
+    apple.y = math.random(0, ROWS - 1)
+    appleUi.Position = UDim2.new(0, apple.x * CELL + 1, 0, apple.y * CELL + 1)
+end
+
+local function drawSnake()
+    for _, n in ipairs(snakeNodes) do n:Destroy() end
+    table.clear(snakeNodes)
+    for i, c in ipairs(snakeCells) do
+        local f = Instance.new("Frame")
+        f.Size = UDim2.new(0, CELL - 2, 0, CELL - 2)
+        f.Position = UDim2.new(0, c.x * CELL + 1, 0, c.y * CELL + 1)
+        f.BackgroundColor3 = (i == 1) and Color3.fromRGB(134, 239, 172) or Color3.fromRGB(34, 197, 94)
+        f.BorderSizePixel = 0
+        f.ZIndex = 13
+        f.Parent = sGrid
+        corner(f, i == 1 and 5 or 3)
+        table.insert(snakeNodes, f)
+    end
+end
+
+local function resetSnake()
+    snakeCells = {{x = 5, y = 6}, {x = 4, y = 6}, {x = 3, y = 6}}
+    sDir, sNext = {x = 1, y = 0}, {x = 1, y = 0}
+    sPts = 0
+    sLbl.Text = "Счёт: 0  •  WASD / Стрелки"
+    placeApple()
+    drawSnake()
+    snakeOn = true
+end
+
+UserInputService.InputBegan:Connect(function(inp)
+    if not snakeOn then return end
+    local k = inp.KeyCode
+    if (k == Enum.KeyCode.W or k == Enum.KeyCode.Up) and sDir.y == 0 then
+        sNext = {x = 0, y = -1}
+    elseif (k == Enum.KeyCode.S or k == Enum.KeyCode.Down) and sDir.y == 0 then
+        sNext = {x = 0, y = 1}
+    elseif (k == Enum.KeyCode.A or k == Enum.KeyCode.Left) and sDir.x == 0 then
+        sNext = {x = -1, y = 0}
+    elseif (k == Enum.KeyCode.D or k == Enum.KeyCode.Right) and sDir.x == 0 then
+        sNext = {x = 1, y = 0}
+    end
+end)
+
+task.spawn(function()
+    while sg.Parent do
+        task.wait(0.15)
+        if snakeOn and snakeApp.frame.Visible then
+            sDir = sNext
+            local hd = {x = (snakeCells[1].x + sDir.x) % COLS, y = (snakeCells[1].y + sDir.y) % ROWS}
+            local dead = false
+            for _, c in ipairs(snakeCells) do
+                if c.x == hd.x and c.y == hd.y then dead = true break end
+            end
+            if dead then
+                sLbl.Text = "Game Over! Счёт: " .. sPts
+                snakeOn = false
+                task.wait(1.0)
+                if snakeApp.frame.Visible then resetSnake() end
+            else
+                table.insert(snakeCells, 1, hd)
+                if hd.x == apple.x and hd.y == apple.y then
+                    sPts += 10
+                    sLbl.Text = "Счёт: " .. sPts .. "  •  WASD / Стрелки"
+                    placeApple()
+                else
+                    table.remove(snakeCells)
+                end
+                drawSnake()
+            end
+        end
+    end
+end)
+
+-- =========================================================
+-- 3. DISCORD
+-- =========================================================
+local chatApp = makeApp({
+    title = "Discord",
+    logoType = "discord",
+    size = UDim2.new(0, 366, 0, 264),
+    pos = UDim2.new(0, 195, 0, 24),
+    bg = Color3.fromRGB(49, 51, 56),
+    g1 = Color3.fromRGB(54, 57, 63),
+    g2 = Color3.fromRGB(43, 45, 49),
+    border = Color3.fromRGB(88, 101, 242),
+    z = 14
+})
+
+local sideBar = Instance.new("Frame")
+sideBar.Size = UDim2.new(0, 104, 1, -34)
+sideBar.Position = UDim2.new(0, 6, 0, 32)
+sideBar.BackgroundColor3 = Color3.fromRGB(43, 45, 49)
+sideBar.BorderSizePixel = 0
+sideBar.ZIndex = 15
+sideBar.Parent = chatApp.frame
+corner(sideBar, 7)
+
+local targetMode = "ALL"
+local targetBtn = Instance.new("TextButton")
+targetBtn.Size = UDim2.new(1, -12, 0, 34)
+targetBtn.Position = UDim2.new(0, 6, 0, 10)
+targetBtn.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
+targetBtn.Text = "# общий-сервер\n(сменить)"
+targetBtn.TextColor3 = Color3.new(1, 1, 1)
+targetBtn.TextSize = 9
+targetBtn.Font = Enum.Font.GothamBold
+targetBtn.ZIndex = 16
+targetBtn.Parent = sideBar
+corner(targetBtn, 6)
+
+local onlineLbl = Instance.new("TextLabel")
+onlineLbl.Size = UDim2.new(1, -12, 0, 28)
+onlineLbl.Position = UDim2.new(0, 6, 1, -34)
+onlineLbl.BackgroundTransparency = 1
+onlineLbl.TextXAlignment = Enum.TextXAlignment.Left
+onlineLbl.Text = "● Онлайн: " .. #Players:GetPlayers()
+onlineLbl.TextColor3 = Color3.fromRGB(35, 165, 90)
+onlineLbl.TextSize = 10
+onlineLbl.Font = Enum.Font.GothamBold
+onlineLbl.ZIndex = 16
+onlineLbl.Parent = sideBar
+
+Players.PlayerAdded:Connect(function() onlineLbl.Text = "● Онлайн: " .. #Players:GetPlayers() end)
+Players.PlayerRemoving:Connect(function() onlineLbl.Text = "● Онлайн: " .. #Players:GetPlayers() end)
+
+local msgFeed = Instance.new("ScrollingFrame")
+msgFeed.Size = UDim2.new(1, -122, 1, -72)
+msgFeed.Position = UDim2.new(0, 116, 0, 32)
+msgFeed.BackgroundColor3 = Color3.fromRGB(30, 31, 34)
+msgFeed.BorderSizePixel = 0
+msgFeed.ScrollBarThickness = 3
+msgFeed.CanvasSize = UDim2.new(0, 0, 0, 0)
+msgFeed.ZIndex = 15
+msgFeed.Parent = chatApp.frame
+corner(msgFeed, 7)
+
+local feedList = Instance.new("UIListLayout")
+feedList.Padding = UDim.new(0, 5)
+feedList.SortOrder = Enum.SortOrder.LayoutOrder
+feedList.Parent = msgFeed
+
+local msgInput = Instance.new("TextBox")
+msgInput.Size = UDim2.new(1, -196, 0, 28)
+msgInput.Position = UDim2.new(0, 116, 1, -34)
+msgInput.BackgroundColor3 = Color3.fromRGB(56, 58, 64)
+msgInput.Text = ""
+msgInput.PlaceholderText = "Написать сообщение..."
+msgInput.TextColor3 = Color3.new(1, 1, 1)
+msgInput.PlaceholderColor3 = Color3.fromRGB(150, 155, 165)
+msgInput.TextSize = 11
+msgInput.Font = Enum.Font.Gotham
+msgInput.ClearTextOnFocus = false
+msgInput.ZIndex = 15
+msgInput.Parent = chatApp.frame
+corner(msgInput, 6)
+
+local sendBtn = Instance.new("TextButton")
+sendBtn.Size = UDim2.new(0, 68, 0, 28)
+sendBtn.Position = UDim2.new(1, -74, 1, -34)
+sendBtn.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
+sendBtn.Text = "Send"
+sendBtn.TextColor3 = Color3.new(1, 1, 1)
+sendBtn.TextSize = 11
+sendBtn.Font = Enum.Font.GothamBold
+sendBtn.ZIndex = 15
+sendBtn.Parent = chatApp.frame
+corner(sendBtn, 6)
+
+local badgeLbl
+local unreadCount = 0
+
+local function pushChatLine(author, toWho, text)
+    local card = Instance.new("Frame")
+    card.Size = UDim2.new(1, -10, 0, 0)
+    card.AutomaticSize = Enum.AutomaticSize.Y
+    card.BackgroundColor3 = Color3.fromRGB(43, 45, 49)
+    card.BorderSizePixel = 0
+    card.ZIndex = 16
+    card.Parent = msgFeed
+    corner(card, 6)
+
+    local pad = Instance.new("UIPadding")
+    pad.PaddingTop = UDim.new(0, 4)
+    pad.PaddingBottom = UDim.new(0, 4)
+    pad.PaddingLeft = UDim.new(0, 7)
+    pad.PaddingRight = UDim.new(0, 7)
+    pad.Parent = card
+
+    local row = Instance.new("TextLabel")
+    row.Size = UDim2.new(1, 0, 0, 0)
+    row.AutomaticSize = Enum.AutomaticSize.Y
+    row.BackgroundTransparency = 1
+    row.TextWrapped = true
+    row.TextXAlignment = Enum.TextXAlignment.Left
+    row.TextColor3 = Color3.fromRGB(226, 232, 240)
+    row.TextSize = 10
+    row.Font = Enum.Font.GothamMedium
+    row.Text = string.format("%s → %s: %s", author, toWho, text)
+    row.ZIndex = 17
+    row.Parent = card
+
+    task.wait()
+    msgFeed.CanvasSize = UDim2.new(0, 0, 0, feedList.AbsoluteContentSize.Y + 8)
+    msgFeed.CanvasPosition = Vector2.new(0, math.max(0, feedList.AbsoluteContentSize.Y - msgFeed.AbsoluteSize.Y))
+
+    if not chatApp.frame.Visible and author ~= lp.Name and badgeLbl then
+        unreadCount += 1
+        badgeLbl.Text = tostring(unreadCount)
+        badgeLbl.Visible = true
+    end
+end
+
+local playerIndex = 0
+targetBtn.MouseButton1Click:Connect(function()
+    local list = {}
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= lp then table.insert(list, plr.Name) end
+    end
+    if #list == 0 then
+        targetMode = "ALL"
+        targetBtn.Text = "# общий-сервер\n(один на сервере)"
+        return
+    end
+    playerIndex = (playerIndex + 1) % (#list + 1)
+    if playerIndex == 0 then
+        targetMode = "ALL"
+        targetBtn.Text = "# общий-сервер\n(сменить)"
+    else
+        targetMode = list[playerIndex]
+        targetBtn.Text = "@" .. targetMode .. "\n(сменить)"
+    end
+end)
+
+local function sendServerMessage()
+    local raw = msgInput.Text
+    if raw == "" or raw:match("^%s*$") then return end
+    msgInput.Text = ""
+
+    local prefix = (targetMode == "ALL") and "[DC-ALL]" or ("[DC -> " .. targetMode .. "]")
+    local formatted = prefix .. " " .. raw
+
+    pushChatLine(lp.Name, (targetMode == "ALL") and "Всем" or targetMode, raw)
+
+    pcall(function()
+        if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+            local rb = TextChatService:FindFirstChild("TextChannels") and TextChatService.TextChannels:FindFirstChild("RBXGeneral")
+            if rb then rb:SendAsync(formatted) end
+        else
+            local sayEvt = ReplicatedStorage:FindFirstChild("DefaultChatSystemChatEvents")
+            if sayEvt and sayEvt:FindFirstChild("SayMessageRequest") then
+                sayEvt.SayMessageRequest:FireServer(formatted, "All")
+            end
+        end
+    end)
+end
+
+sendBtn.MouseButton1Click:Connect(sendServerMessage)
+msgInput.FocusLost:Connect(function(enterPressed)
+    if enterPressed then sendServerMessage() end
+end)
+
+pcall(function()
+    if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+        TextChatService.MessageReceived:Connect(function(msg)
+            if msg.TextSource and msg.TextSource.UserId ~= lp.UserId then
+                local dcTag, body = msg.Text:match("^%[DC%s*%->%s*([^%]]+)%]%s*(.+)$")
+                if dcTag and body then
+                    if dcTag == lp.Name or dcTag == "ALL" then
+                        pushChatLine(msg.TextSource.Name, "Вам", body)
+                    end
+                else
+                    local allBody = msg.Text:match("^%[DC%-ALL%]%s*(.+)$")
+                    if allBody then
+                        pushChatLine(msg.TextSource.Name, "Всем", allBody)
+                    end
+                end
+            end
+        end)
+    end
+end)
+
+pushChatLine("Discord", "Сервер", "Чат подключён. Выбери игрока или отправь всем.")
+
+-- =========================================================
+-- 4. YOUTUBE.EXE — ВСТРОЕННЫЙ КЛИП РИКА ЭСТЛИ
+-- =========================================================
+local rickPlaying = true
+local ytApp = makeApp({
+    title = "YouTube",
+    logoType = "youtube",
+    size = UDim2.new(0, 396, 0, 276),
+    pos = UDim2.new(0, 195, 0, 20),
+    bg = Color3.fromRGB(15, 15, 15),
+    g1 = Color3.fromRGB(22, 22, 24),
+    g2 = Color3.fromRGB(10, 10, 12),
+    border = Color3.fromRGB(255, 50, 50),
+    z = 15,
+    onHide = function() rickPlaying = false end
+})
+
+local videoScreen = Instance.new("Frame")
+videoScreen.Size = UDim2.new(1, -16, 0, 176)
+videoScreen.Position = UDim2.new(0, 8, 0, 32)
+videoScreen.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
+videoScreen.BorderSizePixel = 0
+videoScreen.ClipsDescendants = true
+videoScreen.ZIndex = 16
+videoScreen.Parent = ytApp.frame
+corner(videoScreen, 8)
+stroke(videoScreen, Color3.fromRGB(255, 45, 45), 1, 0.5)
+grad(videoScreen, Color3.fromRGB(38, 49, 78), Color3.fromRGB(16, 20, 34), 180)
+
+local stageArch = Instance.new("Frame")
+stageArch.Size = UDim2.new(0, 136, 0, 150)
+stageArch.Position = UDim2.new(0.5, -68, 0, 14)
+stageArch.BackgroundColor3 = Color3.fromRGB(186, 214, 245)
+stageArch.BackgroundTransparency = 0.25
+stageArch.BorderSizePixel = 0
+stageArch.ZIndex = 17
+stageArch.Parent = videoScreen
+corner(stageArch, 68)
+stroke(stageArch, Color3.fromRGB(148, 163, 184), 3, 0.2)
+
+local stageFloor = Instance.new("Frame")
+stageFloor.Size = UDim2.new(1, 0, 0, 36)
+stageFloor.Position = UDim2.new(0, 0, 1, -36)
+stageFloor.BackgroundColor3 = Color3.fromRGB(24, 28, 42)
+stageFloor.BorderSizePixel = 0
+stageFloor.ZIndex = 18
+stageFloor.Parent = videoScreen
+
+local rickRig = Instance.new("Frame")
+rickRig.Size = UDim2.new(0, 64, 0, 108)
+rickRig.Position = UDim2.new(0.5, -32, 0, 42)
+rickRig.BackgroundTransparency = 1
+rickRig.ZIndex = 20
+rickRig.Parent = videoScreen
+
+local hair = Instance.new("Frame")
+hair.Size = UDim2.new(0, 26, 0, 12)
+hair.Position = UDim2.new(0.5, -13, 0, 0)
+hair.BackgroundColor3 = Color3.fromRGB(217, 105, 42)
+hair.BorderSizePixel = 0
+hair.ZIndex = 22
+hair.Parent = rickRig
+corner(hair, 6)
+
+local head = Instance.new("Frame")
+head.Size = UDim2.new(0, 22, 0, 22)
+head.Position = UDim2.new(0.5, -11, 0, 7)
+head.BackgroundColor3 = Color3.fromRGB(253, 216, 188)
+head.BorderSizePixel = 0
+head.ZIndex = 21
+head.Parent = rickRig
+corner(head, 11)
+
+for _, ex in ipairs({-5, 3}) do
+    local eye = Instance.new("Frame")
+    eye.Size = UDim2.new(0, 2.5, 0, 2.5)
+    eye.Position = UDim2.new(0.5, ex, 0, 8)
+    eye.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+    eye.BorderSizePixel = 0
+    eye.ZIndex = 22
+    eye.Parent = head
+    corner(eye, 2)
+end
+
+local coat = Instance.new("Frame")
+coat.Size = UDim2.new(0, 42, 0, 48)
+coat.Position = UDim2.new(0.5, -21, 0, 29)
+coat.BackgroundColor3 = Color3.fromRGB(203, 185, 156)
+coat.BorderSizePixel = 0
+coat.ZIndex = 20
+coat.Parent = rickRig
+corner(coat, 8)
+
+local shirt = Instance.new("Frame")
+shirt.Size = UDim2.new(0, 18, 0, 42)
+shirt.Position = UDim2.new(0.5, -9, 0, 3)
+shirt.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
+shirt.BorderSizePixel = 0
+shirt.ZIndex = 21
+shirt.Parent = coat
+corner(shirt, 3)
+
+for sY = 6, 34, 8 do
+    local stripe = Instance.new("Frame")
+    stripe.Size = UDim2.new(1, 0, 0, 3)
+    stripe.Position = UDim2.new(0, 0, 0, sY)
+    stripe.BackgroundColor3 = Color3.fromRGB(30, 58, 138)
+    stripe.BorderSizePixel = 0
+    stripe.ZIndex = 22
+    stripe.Parent = shirt
+end
+
+local leftArm = Instance.new("Frame")
+leftArm.Size = UDim2.new(0, 10, 0, 32)
+leftArm.Position = UDim2.new(0, 3, 0, 32)
+leftArm.Rotation = 18
+leftArm.BackgroundColor3 = Color3.fromRGB(190, 172, 142)
+leftArm.BorderSizePixel = 0
+leftArm.ZIndex = 21
+leftArm.Parent = rickRig
+corner(leftArm, 5)
+
+local rightArm = Instance.new("Frame")
+rightArm.Size = UDim2.new(0, 10, 0, 32)
+rightArm.Position = UDim2.new(1, -13, 0, 32)
+rightArm.Rotation = -28
+rightArm.BackgroundColor3 = Color3.fromRGB(190, 172, 142)
+rightArm.BorderSizePixel = 0
+rightArm.ZIndex = 21
+rightArm.Parent = rickRig
+corner(rightArm, 5)
+
+local mic = Instance.new("Frame")
+mic.Size = UDim2.new(0, 6, 0, 12)
+mic.Position = UDim2.new(0.5, 4, 0, 22)
+mic.Rotation = -25
+mic.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+mic.BorderSizePixel = 0
+mic.ZIndex = 23
+mic.Parent = rickRig
+corner(mic, 3)
+
+for _, lx in ipairs({-13, 3}) do
+    local leg = Instance.new("Frame")
+    leg.Size = UDim2.new(0, 10, 0, 28)
+    leg.Position = UDim2.new(0.5, lx, 0, 76)
+    leg.BackgroundColor3 = Color3.fromRGB(23, 37, 84)
+    leg.BorderSizePixel = 0
+    leg.ZIndex = 20
+    leg.Parent = rickRig
+    corner(leg, 3)
+end
+
+local lyricsLbl = Instance.new("TextLabel")
+lyricsLbl.Size = UDim2.new(1, -20, 0, 24)
+lyricsLbl.Position = UDim2.new(0, 10, 1, -44)
+lyricsLbl.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+lyricsLbl.BackgroundTransparency = 0.45
+lyricsLbl.Text = "♪ Never gonna give you up ♪"
+lyricsLbl.TextColor3 = Color3.fromRGB(254, 240, 138)
+lyricsLbl.TextSize = 11
+lyricsLbl.Font = Enum.Font.GothamBold
+lyricsLbl.ZIndex = 24
+lyricsLbl.Parent = videoScreen
+corner(lyricsLbl, 5)
+
+local ytProgBg = Instance.new("Frame")
+ytProgBg.Size = UDim2.new(1, -16, 0, 4)
+ytProgBg.Position = UDim2.new(0, 8, 1, -10)
+ytProgBg.BackgroundColor3 = Color3.fromRGB(80, 80, 85)
+ytProgBg.BorderSizePixel = 0
+ytProgBg.ZIndex = 24
+ytProgBg.Parent = videoScreen
+corner(ytProgBg, 2)
+
+local ytProgFill = Instance.new("Frame")
+ytProgFill.Size = UDim2.new(0.1, 0, 1, 0)
+ytProgFill.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+ytProgFill.BorderSizePixel = 0
+ytProgFill.ZIndex = 25
+ytProgFill.Parent = ytProgBg
+corner(ytProgFill, 2)
+
+local vidTitle = Instance.new("TextLabel")
+vidTitle.Size = UDim2.new(1, -150, 0, 20)
+vidTitle.Position = UDim2.new(0, 10, 0, 212)
+vidTitle.BackgroundTransparency = 1
+vidTitle.Text = "Rick Astley - Never Gonna Give You Up"
+vidTitle.TextColor3 = Color3.new(1, 1, 1)
+vidTitle.TextSize = 11
+vidTitle.Font = Enum.Font.GothamBold
+vidTitle.TextXAlignment = Enum.TextXAlignment.Left
+vidTitle.ZIndex = 16
+vidTitle.Parent = ytApp.frame
+
+local vidSub = Instance.new("TextLabel")
+vidSub.Size = UDim2.new(1, -150, 0, 16)
+vidSub.Position = UDim2.new(0, 10, 0, 232)
+vidSub.BackgroundTransparency = 1
+vidSub.Text = "Official Rick Astley  •  1.6B views"
+vidSub.TextColor3 = Color3.fromRGB(160, 160, 168)
+vidSub.TextSize = 10
+vidSub.Font = Enum.Font.Gotham
+vidSub.TextXAlignment = Enum.TextXAlignment.Left
+vidSub.ZIndex = 16
+vidSub.Parent = ytApp.frame
+
+local playPauseBtn = Instance.new("TextButton")
+playPauseBtn.Size = UDim2.new(0, 118, 0, 28)
+playPauseBtn.Position = UDim2.new(1, -126, 0, 216)
+playPauseBtn.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+playPauseBtn.Text = "⏸ Пауза"
+playPauseBtn.TextColor3 = Color3.new(1, 1, 1)
+playPauseBtn.TextSize = 11
+playPauseBtn.Font = Enum.Font.GothamBold
+playPauseBtn.ZIndex = 16
+playPauseBtn.Parent = ytApp.frame
+corner(playPauseBtn, 6)
+
+playPauseBtn.MouseButton1Click:Connect(function()
+    rickPlaying = not rickPlaying
+    playPauseBtn.Text = rickPlaying and "⏸ Пауза" or "▶ Смотреть"
+end)
+
+local rickLyrics = {
+    "♪ We're no strangers to love ♪",
+    "♪ You know the rules and so do I ♪",
+    "♪ Never gonna give you up ♪",
+    "♪ Never gonna let you down ♪",
+    "♪ Never gonna run around and desert you ♪",
+    "♪ Never gonna make you cry ♪",
+    "♪ Never gonna say goodbye ♪"
+}
+
+task.spawn(function()
+    local phase = 0
+    local lyricIdx = 1
+    local lyricTimer = 0
+    local progress = 0.05
+    while sg.Parent do
+        local dt = task.wait(0.04)
+        if ytApp.frame.Visible and rickPlaying then
+            phase += dt * 7
+            lyricTimer += dt
+            progress = (progress + dt * 0.035) % 1
+            ytProgFill.Size = UDim2.new(math.max(0.03, progress), 0, 1, 0)
+
+            local swayX = math.sin(phase) * 14
+            local bobY = math.abs(math.cos(phase * 2)) * 5
+            rickRig.Position = UDim2.new(0.5, -32 + swayX, 0, 42 - bobY)
+            rickRig.Rotation = math.sin(phase) * 6
+            leftArm.Rotation = 18 + math.sin(phase * 2) * 26
+            rightArm.Rotation = -28 - math.cos(phase * 2) * 22
+
+            if lyricTimer >= 1.8 then
+                lyricTimer = 0
+                lyricIdx = (lyricIdx % #rickLyrics) + 1
+                lyricsLbl.Text = rickLyrics[lyricIdx]
+            end
+        end
+    end
+end)
+
+-- =========================================================
+-- 5. PAINT.EXE
+-- =========================================================
+local paintApp = makeApp({
+    title = "Paint",
+    logoType = "paint",
+    size = UDim2.new(0, 360, 0, 276),
+    pos = UDim2.new(0, 195, 0, 22),
+    bg = Color3.fromRGB(24, 28, 38),
+    g1 = Color3.fromRGB(30, 36, 50),
+    g2 = Color3.fromRGB(18, 22, 32),
+    border = Color3.fromRGB(56, 189, 248),
+    z = 16
+})
+
+local paintColor = Color3.fromRGB(239, 68, 68)
+local brushSize = 6
+local isEraser = false
+local isDrawing = false
+local strokesList = {}
+
+local toolBar = Instance.new("Frame")
+toolBar.Size = UDim2.new(1, -16, 0, 30)
+toolBar.Position = UDim2.new(0, 8, 0, 32)
+toolBar.BackgroundColor3 = Color3.fromRGB(15, 19, 29)
+toolBar.BorderSizePixel = 0
+toolBar.ZIndex = 17
+toolBar.Parent = paintApp.frame
+corner(toolBar, 6)
+
+local paintCanvas = Instance.new("Frame")
+paintCanvas.Size = UDim2.new(1, -16, 1, -74)
+paintCanvas.Position = UDim2.new(0, 8, 0, 66)
+paintCanvas.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
+paintCanvas.BorderSizePixel = 0
+paintCanvas.ClipsDescendants = true
+paintCanvas.ZIndex = 17
+paintCanvas.Parent = paintApp.frame
+corner(paintCanvas, 7)
+stroke(paintCanvas, Color3.fromRGB(148, 163, 184), 1, 0.4)
+
+local colors = {
+    Color3.fromRGB(239, 68, 68),
+    Color3.fromRGB(34, 197, 94),
+    Color3.fromRGB(59, 130, 246),
+    Color3.fromRGB(250, 204, 21),
+    Color3.fromRGB(168, 85, 247),
+    Color3.fromRGB(15, 23, 42)
+}
+
+for i, col in ipairs(colors) do
+    local sw = Instance.new("TextButton")
+    sw.Size = UDim2.new(0, 18, 0, 18)
+    sw.Position = UDim2.new(0, 6 + (i - 1) * 22, 0.5, -9)
+    sw.BackgroundColor3 = col
+    sw.Text = ""
+    sw.ZIndex = 18
+    sw.Parent = toolBar
+    corner(sw, 10)
+    stroke(sw, Color3.new(1, 1, 1), 1.2, 0.3)
+    sw.MouseButton1Click:Connect(function()
+        isEraser = false
+        paintColor = col
+    end)
+end
+
+local eraserBtn = Instance.new("TextButton")
+eraserBtn.Size = UDim2.new(0, 54, 0, 20)
+eraserBtn.Position = UDim2.new(1, -116, 0.5, -10)
+eraserBtn.BackgroundColor3 = Color3.fromRGB(51, 65, 85)
+eraserBtn.Text = "Ластик"
+eraserBtn.TextColor3 = Color3.new(1, 1, 1)
+eraserBtn.TextSize = 9
+eraserBtn.Font = Enum.Font.GothamBold
+eraserBtn.ZIndex = 18
+eraserBtn.Parent = toolBar
+corner(eraserBtn, 5)
+eraserBtn.MouseButton1Click:Connect(function()
+    isEraser = not isEraser
+    eraserBtn.BackgroundColor3 = isEraser and Color3.fromRGB(245, 158, 11) or Color3.fromRGB(51, 65, 85)
+end)
+
+local clearBtn = Instance.new("TextButton")
+clearBtn.Size = UDim2.new(0, 54, 0, 20)
+clearBtn.Position = UDim2.new(1, -58, 0.5, -10)
+clearBtn.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+clearBtn.Text = "Очистить"
+clearBtn.TextColor3 = Color3.new(1, 1, 1)
+clearBtn.TextSize = 9
+clearBtn.Font = Enum.Font.GothamBold
+clearBtn.ZIndex = 18
+clearBtn.Parent = toolBar
+corner(clearBtn, 5)
+clearBtn.MouseButton1Click:Connect(function()
+    for _, dot in ipairs(strokesList) do
+        dot:Destroy()
+    end
+    table.clear(strokesList)
+end)
+
+local function stampAtScreenPos(screenPos)
+    if not paintApp.frame.Visible then return end
+    local absPos = paintCanvas.AbsolutePosition
+    local absSize = paintCanvas.AbsoluteSize
+    local lx = screenPos.X - absPos.X
+    local ly = screenPos.Y - absPos.Y
+    if lx < 0 or ly < 0 or lx > absSize.X or ly > absSize.Y then return end
+
+    local sz = isEraser and (brushSize * 2.2) or brushSize
+    local dot = Instance.new("Frame")
+    dot.Size = UDim2.new(0, sz, 0, sz)
+    dot.Position = UDim2.new(0, lx - sz * 0.5, 0, ly - sz * 0.5)
+    dot.BackgroundColor3 = isEraser and Color3.fromRGB(248, 250, 252) or paintColor
+    dot.BorderSizePixel = 0
+    dot.ZIndex = 18
+    dot.Parent = paintCanvas
+    corner(dot, sz)
+    table.insert(strokesList, dot)
+end
+
+paintCanvas.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        isDrawing = true
+        stampAtScreenPos(inp.Position)
+        inp.Changed:Connect(function()
+            if inp.UserInputState == Enum.UserInputState.End then isDrawing = false end
+        end)
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(inp)
+    if isDrawing and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+        stampAtScreenPos(inp.Position)
+    end
+end)
+
+-- =========================================================
+-- 6. TIKTOK.EXE — 12 РАЗНООБРАЗНЫХ ИНТЕРАКТИВНЫХ ВИДЕО
+-- =========================================================
+local ttIdx = 1
+local ttPlaying = true
+local ttApp = makeApp({
+    title = "TikTok  •  For You (1/12)",
+    logoType = "tiktok",
+    size = UDim2.new(0, 294, 0, 326),
+    pos = UDim2.new(0, 210, 0, 10),
+    bg = Color3.fromRGB(12, 12, 16),
+    g1 = Color3.fromRGB(20, 20, 28),
+    g2 = Color3.fromRGB(8, 8, 12),
+    border = Color3.fromRGB(254, 44, 85),
+    z = 17,
+    onHide = function() ttPlaying = false end
+})
+
+local ttScreen = Instance.new("Frame")
+ttScreen.Size = UDim2.new(1, -16, 1, -74)
+ttScreen.Position = UDim2.new(0, 8, 0, 32)
+ttScreen.BackgroundColor3 = Color3.fromRGB(16, 20, 34)
+ttScreen.BorderSizePixel = 0
+ttScreen.ClipsDescendants = true
+ttScreen.ZIndex = 18
+ttScreen.Parent = ttApp.frame
+corner(ttScreen, 10)
+stroke(ttScreen, Color3.fromRGB(37, 244, 238), 1, 0.45)
+
+-- Сцена A: Персонажи / Коты / Мемы / Космос / Киберпанк
+local petStage = Instance.new("Frame")
+petStage.Size = UDim2.new(1, 0, 1, 0)
+petStage.BackgroundTransparency = 1
+petStage.ZIndex = 19
+petStage.Parent = ttScreen
+
+local ttBgGrad = grad(petStage, Color3.fromRGB(30, 27, 75), Color3.fromRGB(15, 23, 42), 145)
+
+local ttBigIcon = Instance.new("TextLabel")
+ttBigIcon.Size = UDim2.new(1, 0, 0, 74)
+ttBigIcon.Position = UDim2.new(0, 0, 0.24, -30)
+ttBigIcon.BackgroundTransparency = 1
+ttBigIcon.Text = "🐱"
+ttBigIcon.TextSize = 50
+ttBigIcon.ZIndex = 21
+ttBigIcon.Parent = petStage
+
+-- Эквалайзер / декоративные частицы в сцене
+local eqBars = {}
+for bIdx = 1, 10 do
+    local b = Instance.new("Frame")
+    b.Size = UDim2.new(0, 12, 0, 24)
+    b.Position = UDim2.new(0, 22 + (bIdx - 1) * 23, 0.52, 0)
+    b.BackgroundColor3 = (bIdx % 2 == 0) and Color3.fromRGB(37, 244, 238) or Color3.fromRGB(254, 44, 85)
+    b.BorderSizePixel = 0
+    b.Visible = false
+    b.ZIndex = 20
+    b.Parent = petStage
+    corner(b, 4)
+    table.insert(eqBars, b)
+end
+
+-- Матричные колонки для видео про хакеров
+local matrixCols = {}
+for mIdx = 1, 9 do
+    local ml = Instance.new("TextLabel")
+    ml.Size = UDim2.new(0, 24, 0, 140)
+    ml.Position = UDim2.new(0, 14 + (mIdx - 1) * 28, 0, -20)
+    ml.BackgroundTransparency = 1
+    ml.Text = "1\n0\n1\n1\n0\n1\n0"
+    ml.TextColor3 = Color3.fromRGB(34, 197, 94)
+    ml.TextSize = 11
+    ml.Font = Enum.Font.Code
+    ml.Visible = false
+    ml.ZIndex = 20
+    ml.Parent = petStage
+    table.insert(matrixCols, ml)
+end
+
+local ttCaption = Instance.new("TextLabel")
+ttCaption.Size = UDim2.new(1, -20, 0, 50)
+ttCaption.Position = UDim2.new(0, 10, 1, -60)
+ttCaption.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+ttCaption.BackgroundTransparency = 0.42
+ttCaption.TextWrapped = true
+ttCaption.Text = ""
+ttCaption.TextColor3 = Color3.new(1, 1, 1)
+ttCaption.TextSize = 10
+ttCaption.Font = Enum.Font.GothamBold
+ttCaption.ZIndex = 22
+ttCaption.Parent = petStage
+corner(ttCaption, 7)
+
+-- Сцена B: Шарик внутри крутящихся колец
+local ringSimStage = Instance.new("Frame")
+ringSimStage.Size = UDim2.new(1, 0, 1, 0)
+ringSimStage.BackgroundColor3 = Color3.fromRGB(10, 13, 24)
+ringSimStage.Visible = false
+ringSimStage.BorderSizePixel = 0
+ringSimStage.ZIndex = 19
+ringSimStage.Parent = ttScreen
+
+local simStatus = Instance.new("TextLabel")
+simStatus.Size = UDim2.new(1, -12, 0, 20)
+simStatus.Position = UDim2.new(0, 6, 0, 6)
+simStatus.BackgroundTransparency = 1
+simStatus.Text = "Колец сломано: 0"
+simStatus.TextColor3 = Color3.fromRGB(56, 189, 248)
+simStatus.TextSize = 11
+simStatus.Font = Enum.Font.GothamBold
+simStatus.ZIndex = 24
+simStatus.Parent = ringSimStage
+
+local SIM_CX, SIM_CY = 139, 108
+local ringRadii = {36, 54, 72}
+local ringObjects = {}
+local brokenRings = 0
+
+local function resetRingSim()
+    brokenRings = 0
+    simStatus.Text = "Колец сломано: 0"
+    for _, obj in ipairs(ringObjects) do
+        obj.holder:Destroy()
+    end
+    table.clear(ringObjects)
+
+    for idx, rad in ipairs(ringRadii) do
+        local h = Instance.new("Frame")
+        h.Size = UDim2.new(0, rad * 2, 0, rad * 2)
+        h.Position = UDim2.new(0, SIM_CX - rad, 0, SIM_CY - rad)
+        h.BackgroundTransparency = 1
+        h.ZIndex = 20 + idx
+        h.Parent = ringSimStage
+
+        for seg = 0, 1 do
+            local arc = Instance.new("Frame")
+            arc.Size = UDim2.new(0.82, 0, 0.82, 0)
+            arc.Position = UDim2.new(0.09, 0, 0.09, 0)
+            arc.Rotation = seg * 180
+            arc.BackgroundTransparency = 1
+            arc.ZIndex = 21 + idx
+            arc.Parent = h
+            corner(arc, rad)
+            stroke(arc, (idx % 2 == 0) and Color3.fromRGB(254, 44, 85) or Color3.fromRGB(37, 244, 238), 3.2, 0.1)
+        end
+
+        table.insert(ringObjects, {
+            holder = h,
+            radius = rad,
+            speed = (idx % 2 == 0 and -1 or 1) * (85 + idx * 25),
+            angle = idx * 40,
+            broken = false
+        })
+    end
+end
+
+resetRingSim()
+
+local simBall = Instance.new("Frame")
+simBall.Size = UDim2.new(0, 12, 0, 12)
+simBall.Position = UDim2.new(0, SIM_CX - 6, 0, SIM_CY - 6)
+simBall.BackgroundColor3 = Color3.fromRGB(250, 204, 21)
+simBall.BorderSizePixel = 0
+simBall.ZIndex = 25
+simBall.Parent = ringSimStage
+corner(simBall, 12)
+stroke(simBall, Color3.new(1, 1, 1), 1.2, 0.2)
+
+local bx, by = 0, 0
+local bvx, bvy = 92, 74
+
+-- 12 разнообразных видео в TikTok
+local ttVideos = {
+    {kind = "cat",    icon = "🐱", c1 = Color3.fromRGB(49, 46, 129),  c2 = Color3.fromRGB(15, 23, 42), title = "@cat_chaos • Кот против лазера", cap = "Когда увидел красную точку на потолке в 3 ночи"},
+    {kind = "ball",   icon = "⚪", c1 = Color3.fromRGB(15, 23, 42),   c2 = Color3.fromRGB(15, 23, 42), title = "@physics_lab • Шарик ломает кольца", cap = "Шарик отскакивает и разбивает вращающиеся кольца"},
+    {kind = "matrix", icon = "💻", c1 = Color3.fromRGB(5, 46, 22),    c2 = Color3.fromRGB(9, 13, 22),  title = "@dev_hacks • Взлом пентагона за 3 сек", cap = "Когда запустил скрипт без единой ошибки с первого раза"},
+    {kind = "music",  icon = "🎧", c1 = Color3.fromRGB(112, 26, 117), c2 = Color3.fromRGB(17, 24, 39), title = "@phonk_beats • Ночной дрифт фонк", cap = "Басы раскачивают монитор на 100% громкости"},
+    {kind = "space",  icon = "🚀", c1 = Color3.fromRGB(12, 74, 110),  c2 = Color3.fromRGB(9, 9, 20),   title = "@cosmos_4k • Полёт сквозь туманность", cap = "Скорость света: летим мимо Сатурна и звёзд"},
+    {kind = "meme",   icon = "💀", c1 = Color3.fromRGB(127, 29, 29),  c2 = Color3.fromRGB(17, 24, 39), title = "@brainrot_ru • Забыл нажать Ctrl+S", cap = "Когда закрыл проект после 3 часов работы 💀"},
+    {kind = "food",   icon = "🍕", c1 = Color3.fromRGB(154, 52, 18),  c2 = Color3.fromRGB(28, 25, 23), title = "@chef_speedrun • Пицца за 15 секунд", cap = "Секретный рецепт хрустящей пепперони в 2 часа ночи"},
+    {kind = "ball",   icon = "💥", c1 = Color3.fromRGB(15, 23, 42),   c2 = Color3.fromRGB(15, 23, 42), title = "@ring_breaker • Турбо-шарик 2.0", cap = "Ускоренный режим разрушения неоновых орбит"},
+    {kind = "cat",    icon = "😼", c1 = Color3.fromRGB(30, 58, 138),  c2 = Color3.fromRGB(15, 23, 42), title = "@grumpy_paws • Понедельник утром", cap = "Не подходи ко мне, пока миска пустая"},
+    {kind = "gaming", icon = "🕹️", c1 = Color3.fromRGB(88, 28, 135),  c2 = Color3.fromRGB(15, 23, 42), title = "@retro_90s • Спидран старых игр", cap = "Прошёл финального босса на 1 ХП без аптечек"},
+    {kind = "meme",   icon = "🤡", c1 = Color3.fromRGB(63, 63, 70),   c2 = Color3.fromRGB(24, 24, 27), title = "@funny_clips • План был надёжный", cap = "«Давай быстро зайдём на 5 минут» — прошло 4 часа"},
+    {kind = "music",  icon = "🔥", c1 = Color3.fromRGB(153, 27, 27),  c2 = Color3.fromRGB(24, 10, 10), title = "@doom_ost • Mick Gordon — BFG Division", cap = "Когда зашёл в DOOM.exe на максимальной сложности"}
+}
+
+local function loadTikTokVideo(idx)
+    ttIdx = ((idx - 1) % #ttVideos) + 1
+    local v = ttVideos[ttIdx]
+    for _, child in ipairs(ttApp.frame:GetDescendants()) do
+        if child:IsA("TextLabel") and child.Text:match("^TikTok") then
+            child.Text = string.format("TikTok  •  For You (%d/%d)", ttIdx, #ttVideos)
+        end
+    end
+
+    for _, eb in ipairs(eqBars) do eb.Visible = (v.kind == "music") end
+    for _, mc in ipairs(matrixCols) do mc.Visible = (v.kind == "matrix") end
+
+    if v.kind == "ball" then
+        petStage.Visible = false
+        ringSimStage.Visible = true
+        bx, by = 0, 0
+        bvx, bvy = 96, 78
+        resetRingSim()
+    else
+        ringSimStage.Visible = false
+        petStage.Visible = true
+        ttBgGrad.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, v.c1),
+            ColorSequenceKeypoint.new(1, v.c2)
+        })
+        ttBigIcon.Text = v.icon
+        ttCaption.Text = v.cap .. "\n" .. v.title
+    end
+end
+
+local prevVidBtn = Instance.new("TextButton")
+prevVidBtn.Size = UDim2.new(0, 88, 0, 28)
+prevVidBtn.Position = UDim2.new(0, 8, 1, -34)
+prevVidBtn.BackgroundColor3 = Color3.fromRGB(30, 35, 50)
+prevVidBtn.Text = "↑ Пред."
+prevVidBtn.TextColor3 = Color3.new(1, 1, 1)
+prevVidBtn.TextSize = 11
+prevVidBtn.Font = Enum.Font.GothamBold
+prevVidBtn.ZIndex = 19
+prevVidBtn.Parent = ttApp.frame
+corner(prevVidBtn, 6)
+
+local nextVidBtn = Instance.new("TextButton")
+nextVidBtn.Size = UDim2.new(0, 96, 0, 28)
+nextVidBtn.Position = UDim2.new(0, 102, 1, -34)
+nextVidBtn.BackgroundColor3 = Color3.fromRGB(254, 44, 85)
+nextVidBtn.Text = "↓ След. видео"
+nextVidBtn.TextColor3 = Color3.new(1, 1, 1)
+nextVidBtn.TextSize = 11
+nextVidBtn.Font = Enum.Font.GothamBold
+nextVidBtn.ZIndex = 19
+nextVidBtn.Parent = ttApp.frame
+corner(nextVidBtn, 6)
+
+local ttPauseBtn = Instance.new("TextButton")
+ttPauseBtn.Size = UDim2.new(0, 74, 0, 28)
+ttPauseBtn.Position = UDim2.new(1, -82, 1, -34)
+ttPauseBtn.BackgroundColor3 = Color3.fromRGB(37, 244, 238)
+ttPauseBtn.Text = "⏸"
+ttPauseBtn.TextColor3 = Color3.fromRGB(15, 15, 20)
+ttPauseBtn.TextSize = 12
+ttPauseBtn.Font = Enum.Font.GothamBold
+ttPauseBtn.ZIndex = 19
+ttPauseBtn.Parent = ttApp.frame
+corner(ttPauseBtn, 6)
+
+prevVidBtn.MouseButton1Click:Connect(function() loadTikTokVideo(ttIdx - 1) end)
+nextVidBtn.MouseButton1Click:Connect(function() loadTikTokVideo(ttIdx + 1) end)
+ttPauseBtn.MouseButton1Click:Connect(function()
+    ttPlaying = not ttPlaying
+    ttPauseBtn.Text = ttPlaying and "⏸" or "▶"
+end)
+
+task.spawn(function()
+    local tPhase = 0
+    while sg.Parent do
+        local dt = task.wait(0.025)
+        if ttApp.frame.Visible and ttPlaying then
+            tPhase += dt * 6
+            local cur = ttVideos[ttIdx]
+            if cur.kind == "ball" then
+                for _, rObj in ipairs(ringObjects) do
+                    if not rObj.broken then
+                        rObj.angle = (rObj.angle + rObj.speed * dt) % 360
+                        rObj.holder.Rotation = rObj.angle
+                    end
+                end
+
+                bx += bvx * dt
+                by += bvy * dt
+                local dist = math.sqrt(bx * bx + by * by)
+
+                for _, rObj in ipairs(ringObjects) do
+                    if not rObj.broken and dist + 6 >= rObj.radius then
+                        local angDeg = (math.deg(math.atan2(by, bx)) - rObj.angle) % 360
+                        local gap1 = math.abs((angDeg - 45 + 180) % 360 - 180) < 14
+                        local gap2 = math.abs((angDeg - 225 + 180) % 360 - 180) < 14
+                        if not gap1 and not gap2 then
+                            rObj.broken = true
+                            rObj.holder.Visible = false
+                            brokenRings += 1
+                            simStatus.Text = "Колец сломано: " .. brokenRings
+                            if dist > 0.001 then
+                                local nx, ny = bx / dist, by / dist
+                                local dot = bvx * nx + bvy * ny
+                                bvx = bvx - 2 * dot * nx
+                                bvy = bvy - 2 * dot * ny
+                                bx = nx * (rObj.radius - 8)
+                                by = ny * (rObj.radius - 8)
+                            end
+                            if brokenRings >= #ringObjects then
+                                task.wait(0.5)
+                                resetRingSim()
+                                bx, by = 0, 0
+                            end
+                        end
+                    end
+                end
+
+                if dist > 78 then
+                    bx, by = 0, 0
+                    bvx = ((math.random(0, 1) == 0) and -1 or 1) * math.random(75, 110)
+                    bvy = ((math.random(0, 1) == 0) and -1 or 1) * math.random(70, 105)
+                end
+
+                simBall.Position = UDim2.new(0, SIM_CX + bx - 6, 0, SIM_CY + by - 6)
+            elseif cur.kind == "music" then
+                ttBigIcon.Position = UDim2.new(0, 0, 0.2, -26 + math.abs(math.sin(tPhase * 1.4)) * -8)
+                ttBigIcon.Rotation = math.sin(tPhase) * 6
+                for i, eb in ipairs(eqBars) do
+                    local h = 10 + math.abs(math.sin(tPhase * 1.5 + i * 0.7)) * 34
+                    eb.Size = UDim2.new(0, 12, 0, h)
+                    eb.Position = UDim2.new(0, 22 + (i - 1) * 23, 0.64, -h)
+                end
+            elseif cur.kind == "matrix" then
+                ttBigIcon.Position = UDim2.new(0, 0, 0.24, -26 + math.sin(tPhase * 0.8) * 5)
+                for i, mc in ipairs(matrixCols) do
+                    local ny = ((tPhase * 18 + i * 23) % 150) - 30
+                    mc.Position = UDim2.new(0, 14 + (i - 1) * 28, 0, ny)
+                end
+            elseif cur.kind == "space" then
+                ttBigIcon.Position = UDim2.new(0, math.sin(tPhase * 0.7) * 22, 0.24, -28 + math.cos(tPhase * 0.9) * 14)
+                ttBigIcon.Rotation = math.sin(tPhase * 0.6) * 14
+            else
+                ttBigIcon.Position = UDim2.new(0, 0, 0.24, -30 + math.sin(tPhase) * 7)
+                ttBigIcon.Rotation = math.sin(tPhase * 0.7) * 8
+            end
+        end
+    end
+end)
+
+-- =========================================================
+-- 7. DOOM.EXE (1993) — 2.5D RAYCASTING ДВИЖОК С ДЕМОНАМИ И HUD
+-- =========================================================
+local doomActive = false
+local doomApp = makeApp({
+    title = "DOOM.exe  •  E1M1: Hangar",
+    logoType = "doom",
+    size = UDim2.new(0, 444, 0, 336),
+    pos = UDim2.new(0, 198, 0, 8),
+    bg = Color3.fromRGB(16, 8, 8),
+    g1 = Color3.fromRGB(36, 12, 12),
+    g2 = Color3.fromRGB(12, 6, 6),
+    border = Color3.fromRGB(220, 38, 38),
+    z = 18,
+    onHide = function() doomActive = false end
+})
+
+-- Экран 3D-рендера
+local DOOM_W, DOOM_H = 428, 224
+local doomViewport = Instance.new("Frame")
+doomViewport.Size = UDim2.new(0, DOOM_W, 0, DOOM_H)
+doomViewport.Position = UDim2.new(0, 8, 0, 30)
+doomViewport.BackgroundColor3 = Color3.fromRGB(28, 14, 14)
+doomViewport.BorderSizePixel = 0
+doomViewport.ClipsDescendants = true
+doomViewport.ZIndex = 19
+doomViewport.Parent = doomApp.frame
+corner(doomViewport, 4)
+stroke(doomViewport, Color3.fromRGB(127, 29, 29), 1.5, 0.1)
+
+-- Небо / потолок Марса (верхняя половина)
+local skyFrame = Instance.new("Frame")
+skyFrame.Size = UDim2.new(1, 0, 0.5, 0)
+skyFrame.Position = UDim2.new(0, 0, 0, 0)
+skyFrame.BackgroundColor3 = Color3.fromRGB(58, 18, 18)
+skyFrame.BorderSizePixel = 0
+skyFrame.ZIndex = 19
+skyFrame.Parent = doomViewport
+grad(skyFrame, Color3.fromRGB(115, 29, 22), Color3.fromRGB(32, 12, 12), 90)
+
+-- Пол бункера (нижняя половина)
+local floorFrame = Instance.new("Frame")
+floorFrame.Size = UDim2.new(1, 0, 0.5, 0)
+floorFrame.Position = UDim2.new(0, 0, 0.5, 0)
+floorFrame.BackgroundColor3 = Color3.fromRGB(48, 44, 42)
+floorFrame.BorderSizePixel = 0
+floorFrame.ZIndex = 19
+floorFrame.Parent = doomViewport
+grad(floorFrame, Color3.fromRGB(26, 24, 24), Color3.fromRGB(72, 66, 62), 90)
+
+-- Пул вертикальных лучей-полос (72 луча для плавного 60 FPS рейкастинга)
+local NUM_RAYS = 72
+local COL_W = DOOM_W / NUM_RAYS
+local wallStrips = {}
+local wallTrimStrips = {}
+
+for i = 1, NUM_RAYS do
+    local st = Instance.new("Frame")
+    st.Size = UDim2.new(0, math.ceil(COL_W), 0, 100)
+    st.Position = UDim2.new(0, (i - 1) * COL_W, 0.5, -50)
+    st.BackgroundColor3 = Color3.fromRGB(140, 40, 40)
+    st.BorderSizePixel = 0
+    st.ZIndex = 20
+    st.Parent = doomViewport
+    wallStrips[i] = st
+
+    local tr = Instance.new("Frame")
+    tr.Size = UDim2.new(1, 0, 0, 4)
+    tr.Position = UDim2.new(0, 0, 0, 0)
+    tr.BackgroundColor3 = Color3.fromRGB(251, 191, 36)
+    tr.BorderSizePixel = 0
+    tr.ZIndex = 21
+    tr.Parent = st
+    wallTrimStrips[i] = tr
+end
+
+-- Прицел в центре экрана
+local crossH = Instance.new("Frame")
+crossH.Size = UDim2.new(0, 10, 0, 2)
+crossH.Position = UDim2.new(0.5, -5, 0.5, -1)
+crossH.BackgroundColor3 = Color3.fromRGB(74, 222, 128)
+crossH.BorderSizePixel = 0
+crossH.ZIndex = 28
+crossH.Parent = doomViewport
+
+local crossV = Instance.new("Frame")
+crossV.Size = UDim2.new(0, 2, 0, 10)
+crossV.Position = UDim2.new(0.5, -1, 0.5, -5)
+crossV.BackgroundColor3 = Color3.fromRGB(74, 222, 128)
+crossV.BorderSizePixel = 0
+crossV.ZIndex = 28
+crossV.Parent = doomViewport
+
+-- Вспышка при получении урона
+local damageFlash = Instance.new("Frame")
+damageFlash.Size = UDim2.new(1, 0, 1, 0)
+damageFlash.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+damageFlash.BackgroundTransparency = 1
+damageFlash.BorderSizePixel = 0
+damageFlash.ZIndex = 31
+damageFlash.Parent = doomViewport
+
+-- Оружие от первого лица (дробовик / плазмоган)
+local weaponHolder = Instance.new("Frame")
+weaponHolder.Size = UDim2.new(0, 96, 0, 74)
+weaponHolder.Position = UDim2.new(0.5, -48, 1, -70)
+weaponHolder.BackgroundTransparency = 1
+weaponHolder.ZIndex = 27
+weaponHolder.Parent = doomViewport
+
+local muzzleFlash = Instance.new("Frame")
+muzzleFlash.Size = UDim2.new(0, 44, 0, 32)
+muzzleFlash.Position = UDim2.new(0.5, -22, 0, -14)
+muzzleFlash.BackgroundColor3 = Color3.fromRGB(254, 240, 138)
+muzzleFlash.Visible = false
+muzzleFlash.BorderSizePixel = 0
+muzzleFlash.ZIndex = 26
+muzzleFlash.Parent = weaponHolder
+corner(muzzleFlash, 16)
+grad(muzzleFlash, Color3.fromRGB(255, 255, 255), Color3.fromRGB(249, 115, 22), 90)
+
+local gunBarrel = Instance.new("Frame")
+gunBarrel.Size = UDim2.new(0, 26, 0, 44)
+gunBarrel.Position = UDim2.new(0.5, -13, 0, 6)
+gunBarrel.BackgroundColor3 = Color3.fromRGB(71, 85, 105)
+gunBarrel.BorderSizePixel = 0
+gunBarrel.ZIndex = 27
+gunBarrel.Parent = weaponHolder
+corner(gunBarrel, 4)
+grad(gunBarrel, Color3.fromRGB(148, 163, 184), Color3.fromRGB(30, 41, 59), 0)
+stroke(gunBarrel, Color3.fromRGB(15, 23, 42), 1.5, 0)
+
+local gunPump = Instance.new("Frame")
+gunPump.Size = UDim2.new(0, 34, 0, 24)
+gunPump.Position = UDim2.new(0.5, -17, 0, 34)
+gunPump.BackgroundColor3 = Color3.fromRGB(120, 53, 15)
+gunPump.BorderSizePixel = 0
+gunPump.ZIndex = 28
+gunPump.Parent = weaponHolder
+corner(gunPump, 5)
+grad(gunPump, Color3.fromRGB(180, 83, 9), Color3.fromRGB(69, 26, 3), 0)
+
+-- Классический серый каменный HUD DOOM снизу
+local doomHud = Instance.new("Frame")
+doomHud.Size = UDim2.new(0, DOOM_W, 0, 44)
+doomHud.Position = UDim2.new(0, 8, 0, 256)
+doomHud.BackgroundColor3 = Color3.fromRGB(68, 64, 60)
+doomHud.BorderSizePixel = 0
+doomHud.ZIndex = 20
+doomHud.Parent = doomApp.frame
+corner(doomHud, 4)
+stroke(doomHud, Color3.fromRGB(168, 162, 158), 1.5, 0.15)
+grad(doomHud, Color3.fromRGB(87, 83, 78), Color3.fromRGB(41, 37, 36), 90)
+
+local function makeHudSlot(x, w, titleText, valText, valCol)
+    local box = Instance.new("Frame")
+    box.Size = UDim2.new(0, w, 1, -6)
+    box.Position = UDim2.new(0, x, 0, 3)
+    box.BackgroundColor3 = Color3.fromRGB(28, 25, 23)
+    box.BorderSizePixel = 0
+    box.ZIndex = 21
+    box.Parent = doomHud
+    corner(box, 3)
+    stroke(box, Color3.fromRGB(120, 113, 108), 1, 0.3)
+
+    local vLbl = Instance.new("TextLabel")
+    vLbl.Size = UDim2.new(1, 0, 0, 22)
+    vLbl.Position = UDim2.new(0, 0, 0, 2)
+    vLbl.BackgroundTransparency = 1
+    vLbl.Text = valText
+    vLbl.TextColor3 = valCol
+    vLbl.TextSize = 14
+    vLbl.Font = Enum.Font.Arcade
+    vLbl.ZIndex = 22
+    vLbl.Parent = box
+
+    local tLbl = Instance.new("TextLabel")
+    tLbl.Size = UDim2.new(1, 0, 0, 12)
+    tLbl.Position = UDim2.new(0, 0, 1, -14)
+    tLbl.BackgroundTransparency = 1
+    tLbl.Text = titleText
+    tLbl.TextColor3 = Color3.fromRGB(214, 211, 209)
+    tLbl.TextSize = 8
+    tLbl.Font = Enum.Font.GothamBold
+    tLbl.ZIndex = 22
+    tLbl.Parent = box
+
+    return vLbl
+end
+
+local hudAmmoVal = makeHudSlot(6, 72, "AMMO", "50", Color3.fromRGB(239, 68, 68))
+local hudHealthVal = makeHudSlot(84, 82, "HEALTH", "100%", Color3.fromRGB(239, 68, 68))
+
+-- Портрет Doomguy в центре HUD
+local mugBox = Instance.new("Frame")
+mugBox.Size = UDim2.new(0, 44, 1, -6)
+mugBox.Position = UDim2.new(0.5, -22, 0, 3)
+mugBox.BackgroundColor3 = Color3.fromRGB(28, 25, 23)
+mugBox.BorderSizePixel = 0
+mugBox.ZIndex = 21
+mugBox.Parent = doomHud
+corner(mugBox, 3)
+stroke(mugBox, Color3.fromRGB(251, 191, 36), 1.2, 0.25)
+
+local mugFace = Instance.new("Frame")
+mugFace.Size = UDim2.new(0, 24, 0, 26)
+mugFace.Position = UDim2.new(0.5, -12, 0.5, -13)
+mugFace.BackgroundColor3 = Color3.fromRGB(245, 194, 156)
+mugFace.BorderSizePixel = 0
+mugFace.ZIndex = 22
+mugFace.Parent = mugBox
+corner(mugFace, 6)
+
+local mugHair = Instance.new("Frame")
+mugHair.Size = UDim2.new(1, 0, 0, 6)
+mugHair.BackgroundColor3 = Color3.fromRGB(101, 55, 24)
+mugHair.BorderSizePixel = 0
+mugHair.ZIndex = 23
+mugHair.Parent = mugFace
+corner(mugHair, 3)
+
+local mugEyeL = Instance.new("Frame")
+mugEyeL.Size = UDim2.new(0, 4, 0, 3)
+mugEyeL.Position = UDim2.new(0, 5, 0, 10)
+mugEyeL.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+mugEyeL.BorderSizePixel = 0
+mugEyeL.ZIndex = 24
+mugEyeL.Parent = mugFace
+
+local mugEyeR = Instance.new("Frame")
+mugEyeR.Size = UDim2.new(0, 4, 0, 3)
+mugEyeR.Position = UDim2.new(1, -9, 0, 10)
+mugEyeR.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+mugEyeR.BorderSizePixel = 0
+mugEyeR.ZIndex = 24
+mugEyeR.Parent = mugFace
+
+local mugMouth = Instance.new("Frame")
+mugMouth.Size = UDim2.new(0, 12, 0, 3)
+mugMouth.Position = UDim2.new(0.5, -6, 0, 19)
+mugMouth.BackgroundColor3 = Color3.fromRGB(127, 29, 29)
+mugMouth.BorderSizePixel = 0
+mugMouth.ZIndex = 24
+mugMouth.Parent = mugFace
+
+local hudArmorVal = makeHudSlot(246, 82, "ARMOR", "100%", Color3.fromRGB(74, 222, 128))
+local hudKillsVal = makeHudSlot(334, 88, "KILLS", "0/6", Color3.fromRGB(250, 204, 21))
+
+-- Нижняя панель кнопок управления (для мыши/тача + подсказка WASD)
+local doomCtrlBar = Instance.new("Frame")
+doomCtrlBar.Size = UDim2.new(0, DOOM_W, 0, 26)
+doomCtrlBar.Position = UDim2.new(0, 8, 0, 303)
+doomCtrlBar.BackgroundColor3 = Color3.fromRGB(20, 14, 14)
+doomCtrlBar.BorderSizePixel = 0
+doomCtrlBar.ZIndex = 20
+doomCtrlBar.Parent = doomApp.frame
+corner(doomCtrlBar, 4)
+
+local ctrlHint = Instance.new("TextLabel")
+ctrlHint.Size = UDim2.new(0, 188, 1, 0)
+ctrlHint.Position = UDim2.new(0, 6, 0, 0)
+ctrlHint.BackgroundTransparency = 1
+ctrlHint.Text = "WASD: Ходьба • ←/→: Поворот • Space: Огонь"
+ctrlHint.TextColor3 = Color3.fromRGB(214, 211, 209)
+ctrlHint.TextSize = 8
+ctrlHint.Font = Enum.Font.GothamBold
+ctrlHint.TextXAlignment = Enum.TextXAlignment.Left
+ctrlHint.ZIndex = 21
+ctrlHint.Parent = doomCtrlBar
+
+-- Карта уровня E1M1 (16x16): 1=Красный кирпич, 2=Серый техно-бетон, 3=Кислотный шлюз, 4=Золотая дверь выхода
+local MAP_SIZE = 16
+local doomMap = {
+    {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1},
+    {1,0,0,0,0,0,1,0,0,0,0,0,0,0,4,1},
+    {1,0,0,0,0,0,1,0,0,2,2,0,0,0,0,1},
+    {1,0,0,2,0,0,0,0,0,2,0,0,0,0,0,1},
+    {1,0,0,2,0,0,1,0,0,0,0,0,3,3,0,1},
+    {1,0,0,0,0,0,1,1,0,1,1,0,3,0,0,1},
+    {1,1,0,1,1,0,0,0,0,0,0,0,0,0,0,1},
+    {1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1},
+    {1,0,0,0,2,2,0,0,0,2,2,0,0,0,0,1},
+    {1,0,0,0,2,0,0,0,0,0,2,0,0,1,0,1},
+    {1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1},
+    {1,0,3,0,0,0,1,0,0,1,0,0,0,0,0,1},
+    {1,0,3,0,0,0,1,0,0,1,0,0,0,0,0,1},
+    {1,0,0,0,0,0,0,0,0,0,0,0,2,0,0,1},
+    {1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1},
+    {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}
+}
+
+local wallPalette = {
+    [1] = Color3.fromRGB(168, 42, 42),
+    [2] = Color3.fromRGB(100, 116, 139),
+    [3] = Color3.fromRGB(34, 150, 72),
+    [4] = Color3.fromRGB(217, 155, 38)
+}
+
+-- Состояние игрока и демонов DOOM
+local pX, pY = 2.5, 2.5
+local pDirX, pDirY = 1.0, 0.0
+local pPlaneX, pPlaneY = 0.0, 0.66
+local pHealth, pArmor, pAmmo = 100, 100, 50
+local pWeapon = 1 -- 1 = Shotgun, 2 = Plasma Rifle
+local gunRecoil = 0
+local doomGameOver = false
+local doomWin = false
+
+local enemies = {}
+local enemySprites = {}
+local fireballs = {}
+local fireballSprites = {}
+
+local doomBanner = Instance.new("TextLabel")
+doomBanner.Size = UDim2.new(1, -40, 0, 54)
+doomBanner.Position = UDim2.new(0, 20, 0.5, -27)
+doomBanner.BackgroundColor3 = Color3.fromRGB(127, 29, 29)
+doomBanner.BackgroundTransparency = 0.15
+doomBanner.Text = ""
+doomBanner.TextColor3 = Color3.fromRGB(254, 240, 138)
+doomBanner.TextSize = 14
+doomBanner.Font = Enum.Font.Arcade
+doomBanner.Visible = false
+doomBanner.ZIndex = 32
+doomBanner.Parent = doomViewport
+corner(doomBanner, 6)
+stroke(doomBanner, Color3.fromRGB(251, 191, 36), 1.5, 0.1)
+
+local function buildEnemySprite(kind, zBase)
+    local holder = Instance.new("Frame")
+    holder.Size = UDim2.new(0, 40, 0, 56)
+    holder.BackgroundTransparency = 1
+    holder.Visible = false
+    holder.ZIndex = zBase
+    holder.Parent = doomViewport
+
+    local bodyCol = (kind == "IMP") and Color3.fromRGB(146, 64, 14) or Color3.fromRGB(185, 28, 28)
+    local torso = Instance.new("Frame")
+    torso.Size = UDim2.new(0.76, 0, 0.72, 0)
+    torso.Position = UDim2.new(0.12, 0, 0.16, 0)
+    torso.BackgroundColor3 = bodyCol
+    torso.BorderSizePixel = 0
+    torso.ZIndex = zBase + 1
+    torso.Parent = holder
+    corner(torso, 10)
+    stroke(torso, Color3.fromRGB(254, 202, 202), 1, 0.45)
+
+    -- Рога демона
+    for _, side in ipairs({0.14, 0.76}) do
+        local horn = Instance.new("Frame")
+        horn.Size = UDim2.new(0.12, 0, 0.2, 0)
+        horn.Position = UDim2.new(side, 0, 0.02, 0)
+        horn.BackgroundColor3 = Color3.fromRGB(245, 245, 244)
+        horn.BorderSizePixel = 0
+        horn.ZIndex = zBase + 2
+        horn.Parent = holder
+        corner(horn, 3)
+    end
+
+    -- Светящиеся красные глаза
+    for _, ex in ipairs({0.25, 0.6}) do
+        local eye = Instance.new("Frame")
+        eye.Size = UDim2.new(0.15, 0, 0.1, 0)
+        eye.Position = UDim2.new(ex, 0, 0.3, 0)
+        eye.BackgroundColor3 = Color3.fromRGB(254, 240, 138)
+        eye.BorderSizePixel = 0
+        eye.ZIndex = zBase + 3
+        eye.Parent = holder
+        corner(eye, 4)
+    end
+
+    -- Оскал
+    local jaw = Instance.new("Frame")
+    jaw.Size = UDim2.new(0.42, 0, 0.12, 0)
+    jaw.Position = UDim2.new(0.29, 0, 0.5, 0)
+    jaw.BackgroundColor3 = Color3.fromRGB(24, 10, 10)
+    jaw.BorderSizePixel = 0
+    jaw.ZIndex = zBase + 3
+    jaw.Parent = holder
+    corner(jaw, 2)
+
+    return holder
+end
+
+local function resetDoomGame()
+    pX, pY = 2.5, 2.5
+    pDirX, pDirY = 1.0, 0.0
+    pPlaneX, pPlaneY = 0.0, 0.66
+    pHealth, pArmor, pAmmo = 100, 100, 50
+    doomGameOver = false
+    doomWin = false
+    doomBanner.Visible = false
+
+    for _, sp in ipairs(enemySprites) do sp:Destroy() end
+    table.clear(enemySprites)
+    for _, fb in ipairs(fireballSprites) do fb:Destroy() end
+    table.clear(fireballSprites)
+    table.clear(fireballs)
+
+    enemies = {
+        {x = 6.5,  y = 3.5,  hp = 60,  kind = "IMP",   alive = true, cooldown = 1.5, hitTimer = 0},
+        {x = 8.5,  y = 7.5,  hp = 60,  kind = "IMP",   alive = true, cooldown = 2.0, hitTimer = 0},
+        {x = 12.5, y = 7.5,  hp = 100, kind = "BARON", alive = true, cooldown = 1.8, hitTimer = 0},
+        {x = 4.5,  y = 12.5, hp = 60,  kind = "IMP",   alive = true, cooldown = 2.2, hitTimer = 0},
+        {x = 11.5, y = 13.5, hp = 100, kind = "BARON", alive = true, cooldown = 1.6, hitTimer = 0},
+        {x = 13.5, y = 2.5,  hp = 120, kind = "BARON", alive = true, cooldown = 1.4, hitTimer = 0}
+    }
+
+    for i, en in ipairs(enemies) do
+        enemySprites[i] = buildEnemySprite(en.kind, 24)
+    end
+
+    hudAmmoVal.Text = tostring(pAmmo)
+    hudHealthVal.Text = pHealth .. "%"
+    hudArmorVal.Text = pArmor .. "%"
+    hudKillsVal.Text = "0/" .. #enemies
+end
+
+local function switchDoomWeapon(w)
+    pWeapon = w
+    if w == 1 then
+        gunBarrel.BackgroundColor3 = Color3.fromRGB(71, 85, 105)
+        gunPump.BackgroundColor3 = Color3.fromRGB(120, 53, 15)
+        muzzleFlash.BackgroundColor3 = Color3.fromRGB(254, 240, 138)
+    else
+        gunBarrel.BackgroundColor3 = Color3.fromRGB(37, 99, 235)
+        gunPump.BackgroundColor3 = Color3.fromRGB(56, 189, 248)
+        muzzleFlash.BackgroundColor3 = Color3.fromRGB(56, 189, 248)
+    end
+end
+
+local function fireDoomWeapon()
+    if not doomActive or not doomApp.frame.Visible then return end
+    if doomGameOver or doomWin then
+        resetDoomGame()
+        return
+    end
+    if pAmmo <= 0 or gunRecoil > 0.08 then return end
+
+    pAmmo -= 1
+    hudAmmoVal.Text = tostring(pAmmo)
+    gunRecoil = 1.0
+    muzzleFlash.Visible = true
+    task.delay(0.07, function()
+        if muzzleFlash then muzzleFlash.Visible = false end
+    end)
+
+    -- Проверка попадания по ближайшему демону в прицеле
+    local bestIdx, bestDist = nil, 999
+    for i, en in ipairs(enemies) do
+        if en.alive then
+            local dx = en.x - pX
+            local dy = en.y - pY
+            local dist = math.sqrt(dx * dx + dy * dy)
+            local forward = dx * pDirX + dy * pDirY
+            local side = math.abs(dx * (-pDirY) + dy * pDirX)
+            if forward > 0.2 and side < 0.45 and dist < bestDist and dist < 9.5 then
+                -- Проверяем, нет ли стены между игроком и врагом
+                local blocked = false
+                local steps = math.floor(dist * 4)
+                for s = 1, steps do
+                    local tx = math.floor(pX + (dx / dist) * (s * 0.25)) + 1
+                    local ty = math.floor(pY + (dy / dist) * (s * 0.25)) + 1
+                    if doomMap[ty] and doomMap[ty][tx] and doomMap[ty][tx] > 0 then
+                        blocked = true
+                        break
+                    end
+                end
+                if not blocked then
+                    bestDist = dist
+                    bestIdx = i
+                end
+            end
+        end
+    end
+
+    if bestIdx then
+        local target = enemies[bestIdx]
+        local dmg = (pWeapon == 1) and 35 or 55
+        target.hp -= dmg
+        target.hitTimer = 0.14
+        if target.hp <= 0 then
+            target.alive = false
+            enemySprites[bestIdx].Visible = false
+            -- Подбираем патроны и немного здоровья с поверженного демона
+            pAmmo = math.min(99, pAmmo + 6)
+            pHealth = math.min(100, pHealth + 10)
+            hudAmmoVal.Text = tostring(pAmmo)
+            hudHealthVal.Text = pHealth .. "%"
+
+            local killed = 0
+            for _, e in ipairs(enemies) do
+                if not e.alive then killed += 1 end
+            end
+            hudKillsVal.Text = killed .. "/" .. #enemies
+            if killed >= #enemies then
+                doomWin = true
+                doomBanner.Text = "LEVEL CLEARED!\nНажми Space / Огонь для рестарта"
+                doomBanner.Visible = true
+            end
+        end
+    end
+end
+
+-- Кнопки на нижней панели DOOM (Огонь, Оружие 1/2, Рестарт)
+local function makeDoomMiniBtn(x, w, txt, col, fn)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0, w, 0, 20)
+    b.Position = UDim2.new(0, x, 0.5, -10)
+    b.BackgroundColor3 = col
+    b.Text = txt
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.TextSize = 9
+    b.Font = Enum.Font.GothamBold
+    b.ZIndex = 21
+    b.Parent = doomCtrlBar
+    corner(b, 4)
+    b.MouseButton1Click:Connect(fn)
+    return b
+end
+
+makeDoomMiniBtn(198, 54, "🔫 ОГОНЬ", Color3.fromRGB(220, 38, 38), fireDoomWeapon)
+makeDoomMiniBtn(256, 54, "1: Дроб.", Color3.fromRGB(71, 85, 105), function() switchDoomWeapon(1) end)
+makeDoomMiniBtn(314, 54, "2: Плазма", Color3.fromRGB(37, 99, 235), function() switchDoomWeapon(2) end)
+makeDoomMiniBtn(372, 50, "↻ Заново", Color3.fromRGB(180, 83, 9), resetDoomGame)
+
+-- Отслеживание зажатых клавиш для плавного движения в DOOM
+local heldKeys = {}
+UserInputService.InputBegan:Connect(function(inp, gp)
+    heldKeys[inp.KeyCode] = true
+    if doomActive and doomApp.frame.Visible then
+        if inp.KeyCode == Enum.KeyCode.Space then
+            fireDoomWeapon()
+        elseif inp.KeyCode == Enum.KeyCode.One then
+            switchDoomWeapon(1)
+        elseif inp.KeyCode == Enum.KeyCode.Two then
+            switchDoomWeapon(2)
+        end
+    end
+end)
+UserInputService.InputEnded:Connect(function(inp)
+    heldKeys[inp.KeyCode] = false
+end)
+
+doomViewport.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        fireDoomWeapon()
+    end
+end)
+
+-- Главный цикл 2.5D Raycasting + AI демонов
+task.spawn(function()
+    local zBuffer = table.create(NUM_RAYS, 999)
+    local lookTimer = 0
+    while sg.Parent do
+        local dt = task.wait(0.03)
+        if doomActive and doomApp.frame.Visible then
+            lookTimer += dt
+            if math.floor(lookTimer * 2) % 3 == 0 then
+                mugEyeL.Position = UDim2.new(0, 4, 0, 10)
+                mugEyeR.Position = UDim2.new(1, -10, 0, 10)
+            elseif math.floor(lookTimer * 2) % 3 == 1 then
+                mugEyeL.Position = UDim2.new(0, 6, 0, 10)
+                mugEyeR.Position = UDim2.new(1, -8, 0, 10)
+            else
+                mugEyeL.Position = UDim2.new(0, 5, 0, 10)
+                mugEyeR.Position = UDim2.new(1, -9, 0, 10)
+            end
+
+            if not doomGameOver and not doomWin then
+                local moveSpeed = 3.2 * dt
+                local rotSpeed = 2.4 * dt
+
+                -- Движение вперёд / назад (W / S / Up / Down)
+                if heldKeys[Enum.KeyCode.W] or heldKeys[Enum.KeyCode.Up] then
+                    local nx = pX + pDirX * moveSpeed
+                    local ny = pY + pDirY * moveSpeed
+                    if doomMap[math.floor(pY) + 1][math.floor(nx) + 1] == 0 then pX = nx end
+                    if doomMap[math.floor(ny) + 1][math.floor(pX) + 1] == 0 then pY = ny end
+                end
+                if heldKeys[Enum.KeyCode.S] or heldKeys[Enum.KeyCode.Down] then
+                    local nx = pX - pDirX * moveSpeed
+                    local ny = pY - pDirY * moveSpeed
+                    if doomMap[math.floor(pY) + 1][math.floor(nx) + 1] == 0 then pX = nx end
+                    if doomMap[math.floor(ny) + 1][math.floor(pX) + 1] == 0 then pY = ny end
+                end
+
+                -- Стрейф Q / E
+                if heldKeys[Enum.KeyCode.Q] then
+                    local nx = pX + pDirY * moveSpeed
+                    local ny = pY - pDirX * moveSpeed
+                    if doomMap[math.floor(pY) + 1][math.floor(nx) + 1] == 0 then pX = nx end
+                    if doomMap[math.floor(ny) + 1][math.floor(pX) + 1] == 0 then pY = ny end
+                end
+                if heldKeys[Enum.KeyCode.E] then
+                    local nx = pX - pDirY * moveSpeed
+                    local ny = pY + pDirX * moveSpeed
+                    if doomMap[math.floor(pY) + 1][math.floor(nx) + 1] == 0 then pX = nx end
+                    if doomMap[math.floor(ny) + 1][math.floor(pX) + 1] == 0 then pY = ny end
+                end
+
+                -- Поворот камеры (A / D / Left / Right)
+                local rot = 0
+                if heldKeys[Enum.KeyCode.A] or heldKeys[Enum.KeyCode.Left] then rot = -rotSpeed end
+                if heldKeys[Enum.KeyCode.D] or heldKeys[Enum.KeyCode.Right] then rot = rotSpeed end
+                if rot ~= 0 then
+                    local oldDirX = pDirX
+                    pDirX = pDirX * math.cos(rot) - pDirY * math.sin(rot)
+                    pDirY = oldDirX * math.sin(rot) + pDirY * math.cos(rot)
+                    local oldPlaneX = pPlaneX
+                    pPlaneX = pPlaneX * math.cos(rot) - pPlaneY * math.sin(rot)
+                    pPlaneY = oldPlaneX * math.sin(rot) + pPlaneY * math.cos(rot)
+                end
+
+                -- Отдача и покачивание оружия при ходьбе
+                gunRecoil = math.max(0, gunRecoil - dt * 4.5)
+                local bob = (heldKeys[Enum.KeyCode.W] or heldKeys[Enum.KeyCode.S]) and math.sin(lookTimer * 12) * 4 or 0
+                weaponHolder.Position = UDim2.new(0.5, -48 + bob, 1, -70 + gunRecoil * 16)
+            end
+
+            -- 1. DDA RAYCASTING СТЕН
+            for x = 1, NUM_RAYS do
+                local cameraX = 2 * (x - 0.5) / NUM_RAYS - 1
+                local rayDirX = pDirX + pPlaneX * cameraX
+                local rayDirY = pDirY + pPlaneY * cameraX
+
+                local mapX = math.floor(pX)
+                local mapY = math.floor(pY)
+
+                local deltaDistX = (rayDirX == 0) and 1e30 or math.abs(1 / rayDirX)
+                local deltaDistY = (rayDirY == 0) and 1e30 or math.abs(1 / rayDirY)
+
+                local stepX, sideDistX
+                if rayDirX < 0 then
+                    stepX = -1
+                    sideDistX = (pX - mapX) * deltaDistX
+                else
+                    stepX = 1
+                    sideDistX = (mapX + 1.0 - pX) * deltaDistX
+                end
+
+                local stepY, sideDistY
+                if rayDirY < 0 then
+                    stepY = -1
+                    sideDistY = (pY - mapY) * deltaDistY
+                else
+                    stepY = 1
+                    sideDistY = (mapY + 1.0 - pY) * deltaDistY
+                end
+
+                local hit = 0
+                local side = 0
+                local safety = 0
+                while hit == 0 and safety < 32 do
+                    safety += 1
+                    if sideDistX < sideDistY then
+                        sideDistX += deltaDistX
+                        mapX += stepX
+                        side = 0
+                    else
+                        sideDistY += deltaDistY
+                        mapY += stepY
+                        side = 1
+                    end
+                    local row = doomMap[mapY + 1]
+                    if row and row[mapX + 1] and row[mapX + 1] > 0 then
+                        hit = row[mapX + 1]
+                    elseif not row then
+                        hit = 1
+                    end
+                end
+
+                local perpWallDist = (side == 0) and (sideDistX - deltaDistX) or (sideDistY - deltaDistY)
+                perpWallDist = math.max(0.15, perpWallDist)
+                zBuffer[x] = perpWallDist
+
+                local lineHeight = math.min(DOOM_H, math.floor(DOOM_H / perpWallDist))
+                local strip = wallStrips[x]
+                strip.Size = UDim2.new(0, math.ceil(COL_W), 0, lineHeight)
+                strip.Position = UDim2.new(0, (x - 1) * COL_W, 0.5, -lineHeight * 0.5)
+
+                local baseCol = wallPalette[hit] or wallPalette[1]
+                local shade = math.clamp(1.0 - (perpWallDist / 13.5), 0.16, 1.0)
+                if side == 1 then shade *= 0.74 end
+
+                strip.BackgroundColor3 = Color3.new(baseCol.R * shade, baseCol.G * shade, baseCol.B * shade)
+                wallTrimStrips[x].BackgroundTransparency = 1 - shade * 0.65
+            end
+
+            -- 2. ПРОЕКЦИЯ И AI ДЕМОНОВ
+            for i, en in ipairs(enemies) do
+                local sp = enemySprites[i]
+                if en.alive then
+                    if en.hitTimer > 0 then
+                        en.hitTimer -= dt
+                        sp.BackgroundTransparency = 0.4
+                    else
+                        sp.BackgroundTransparency = 1
+                    end
+
+                    local dx = en.x - pX
+                    local dy = en.y - pY
+                    local dist = math.sqrt(dx * dx + dy * dy)
+
+                    -- Демон движется к игроку, если видит его ближе 8 клеток
+                    if not doomGameOver and not doomWin and dist < 8.0 and dist > 1.25 then
+                        local step = 1.15 * dt
+                        local nx = en.x - (dx / dist) * step
+                        local ny = en.y - (dy / dist) * step
+                        if doomMap[math.floor(en.y) + 1][math.floor(nx) + 1] == 0 then en.x = nx end
+                        if doomMap[math.floor(ny) + 1][math.floor(en.x) + 1] == 0 then en.y = ny end
+                    end
+
+                    -- Атака демона по игроку
+                    if not doomGameOver and not doomWin and dist < 6.5 then
+                        en.cooldown -= dt
+                        if en.cooldown <= 0 then
+                            en.cooldown = 2.1
+                            local dmg = (en.kind == "BARON") and 14 or 8
+                            if pArmor > 0 then
+                                local abs = math.min(pArmor, math.ceil(dmg * 0.6))
+                                pArmor -= abs
+                                dmg -= abs
+                            end
+                            pHealth = math.max(0, pHealth - dmg)
+                            hudHealthVal.Text = pHealth .. "%"
+                            hudArmorVal.Text = pArmor .. "%"
+                            damageFlash.BackgroundTransparency = 0.55
+                            task.delay(0.1, function()
+                                if damageFlash then damageFlash.BackgroundTransparency = 1 end
+                            end)
+                            if pHealth <= 0 then
+                                doomGameOver = true
+                                doomBanner.Text = "YOU WERE KILLED BY A DEMON!\nНажми Space / Огонь для рестарта"
+                                doomBanner.Visible = true
+                            end
+                        end
+                    end
+
+                    -- Матричная проекция 3D -> 2D экрана
+                    local invDet = 1.0 / (pPlaneX * pDirY - pDirX * pPlaneY)
+                    local transformX = invDet * (pDirY * dx - pDirX * dy)
+                    local transformY = invDet * (-pPlaneY * dx + pPlaneX * dy)
+
+                    if transformY > 0.25 then
+                        local spriteScreenX = math.floor((DOOM_W / 2) * (1 + transformX / transformY))
+                        local rayIdx = math.clamp(math.floor(spriteScreenX / COL_W) + 1, 1, NUM_RAYS)
+                        if transformY < zBuffer[rayIdx] + 0.25 then
+                            local spH = math.min(DOOM_H, math.floor(DOOM_H / transformY))
+                            local spW = math.floor(spH * 0.72)
+                            sp.Size = UDim2.new(0, spW, 0, spH)
+                            sp.Position = UDim2.new(0, spriteScreenX - spW * 0.5, 0.5, -spH * 0.45)
+                            sp.Visible = true
+                        else
+                            sp.Visible = false
+                        end
+                    else
+                        sp.Visible = false
+                    end
+                else
+                    sp.Visible = false
+                end
+            end
+        end
+    end
+end)
+
+-- =========================================================
+-- ЯРЛЫКИ НА РАБОЧЕМ СТОЛЕ (PAINT ПЕРЕНЕСЁН ВЫШЕ, ДОБАВЛЕН DOOM)
+-- =========================================================
+local function deskIcon(x, y, name, col, mode, emoji)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0, 78, 0, 56)
+    b.Position = UDim2.new(0, x, 0, y)
+    b.BackgroundColor3 = Color3.new(1, 1, 1)
+    b.BackgroundTransparency = 0.94
+    b.Text = ""
+    b.AutoButtonColor = false
+    b.ZIndex = 4
+    b.Parent = desktopArea
+    corner(b, 9)
+    local st = stroke(b, col, 1, 0.75)
+
+    local icHolder = Instance.new("Frame")
+    icHolder.Size = UDim2.new(0, 26, 0, 26)
+    icHolder.Position = UDim2.new(0.5, -13, 0, 4)
+    icHolder.BackgroundTransparency = 1
+    icHolder.ZIndex = 5
+    icHolder.Parent = b
+
+    if mode == "discord" then
+        buildDiscordLogo(icHolder, 5, 0.95)
+    elseif mode == "youtube" then
+        buildYouTubeLogo(icHolder, 5, 1.05)
+    elseif mode == "tiktok" then
+        buildTikTokLogo(icHolder, 5, 0.95)
+    elseif mode == "paint" then
+        buildPaintLogo(icHolder, 5, 0.95)
+    elseif mode == "doom" then
+        buildDoomLogo(icHolder, 5, 0.95)
+    else
+        local em = Instance.new("TextLabel")
+        em.Size = UDim2.new(1, 0, 1, 0)
+        em.BackgroundTransparency = 1
+        em.Text = emoji
+        em.TextSize = 20
+        em.ZIndex = 5
+        em.Parent = icHolder
+    end
+
+    local tx = Instance.new("TextLabel")
+    tx.Size = UDim2.new(1, -4, 0, 18)
+    tx.Position = UDim2.new(0, 2, 0, 33)
+    tx.BackgroundTransparency = 1
+    tx.Text = name
+    tx.TextColor3 = Color3.fromRGB(241, 245, 249)
+    tx.TextSize = 9
+    tx.Font = Enum.Font.GothamBold
+    tx.ZIndex = 5
+    tx.Parent = b
+
+    b.MouseEnter:Connect(function()
+        TweenService:Create(b, TweenInfo.new(0.12), {BackgroundTransparency = 0.82}):Play()
+        TweenService:Create(st, TweenInfo.new(0.12), {Transparency = 0.25}):Play()
+    end)
+    b.MouseLeave:Connect(function()
+        TweenService:Create(b, TweenInfo.new(0.12), {BackgroundTransparency = 0.94}):Play()
+        TweenService:Create(st, TweenInfo.new(0.12), {Transparency = 0.75}):Play()
+    end)
+    return b
+end
+
+-- Первый столбец ярлыков (x = 14)
+deskIcon(14, 6, "KnifeHit.exe", Color3.fromRGB(251, 191, 36), nil, "🗡️").MouseButton1Click:Connect(function()
+    knifeApp.open()
+    knifeOn = true
+    setupLevel(1)
+end)
+
+deskIcon(14, 68, "Snake.exe", Color3.fromRGB(34, 197, 94), nil, "🐍").MouseButton1Click:Connect(function()
+    snakeApp.open()
+    resetSnake()
+end)
+
+deskIcon(14, 130, "Discord.exe", Color3.fromRGB(88, 101, 242), "discord", nil).MouseButton1Click:Connect(function()
+    chatApp.open()
+    unreadCount = 0
+    if badgeLbl then badgeLbl.Visible = false end
+end)
+
+deskIcon(14, 192, "YouTube.exe", Color3.fromRGB(255, 50, 50), "youtube", nil).MouseButton1Click:Connect(function()
+    ytApp.open()
+    rickPlaying = true
+    playPauseBtn.Text = "⏸ Пауза"
+end)
+
+deskIcon(14, 254, "TikTok.exe", Color3.fromRGB(254, 44, 85), "tiktok", nil).MouseButton1Click:Connect(function()
+    ttApp.open()
+    ttPlaying = true
+    loadTikTokVideo(ttIdx)
+end)
+
+-- Второй столбец ярлыков (x = 98): Paint.exe перенесён наверх, ниже — DOOM.exe
+deskIcon(98, 6, "Paint.exe", Color3.fromRGB(56, 189, 248), "paint", nil).MouseButton1Click:Connect(function()
+    paintApp.open()
+end)
+
+deskIcon(98, 68, "DOOM.exe", Color3.fromRGB(239, 68, 68), "doom", nil).MouseButton1Click:Connect(function()
+    doomApp.open()
+    doomActive = true
+    resetDoomGame()
+end)
+
+-- =========================================================
+-- МЕНЮ "ПУСК" WINDOWS 11
+-- =========================================================
+local startPop = Instance.new("Frame")
+startPop.Size = UDim2.new(0, 250, 0, 314)
+startPop.Position = UDim2.new(0.5, -125, 1, -364)
+startPop.BackgroundColor3 = Color3.fromRGB(22, 27, 40)
+startPop.BackgroundTransparency = 0.04
+startPop.Visible = false
+startPop.ZIndex = 30
+startPop.Parent = desktopArea
+corner(startPop, 12)
+stroke(startPop, Color3.fromRGB(125, 211, 252), 1.1, 0.4)
+
+local spSearch = Instance.new("TextLabel")
+spSearch.Size = UDim2.new(1, -20, 0, 24)
+spSearch.Position = UDim2.new(0, 10, 0, 10)
+spSearch.BackgroundColor3 = Color3.fromRGB(14, 18, 28)
+spSearch.Text = "  🔍 Поиск приложений и настроек"
+spSearch.TextColor3 = Color3.fromRGB(148, 163, 184)
+spSearch.TextSize = 10
+spSearch.Font = Enum.Font.Gotham
+spSearch.TextXAlignment = Enum.TextXAlignment.Left
+spSearch.ZIndex = 31
+spSearch.Parent = startPop
+corner(spSearch, 12)
+
+local spTitle = Instance.new("TextLabel")
+spTitle.Size = UDim2.new(1, -20, 0, 18)
+spTitle.Position = UDim2.new(0, 12, 0, 38)
+spTitle.BackgroundTransparency = 1
+spTitle.Text = "Закреплённые"
+spTitle.TextColor3 = Color3.fromRGB(226, 232, 240)
+spTitle.TextSize = 10
+spTitle.Font = Enum.Font.GothamBold
+spTitle.TextXAlignment = Enum.TextXAlignment.Left
+spTitle.ZIndex = 31
+spTitle.Parent = startPop
+
+local function popAppBtn(y, titleTxt, fn)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -20, 0, 25)
+    b.Position = UDim2.new(0, 10, 0, y)
+    b.BackgroundColor3 = Color3.fromRGB(33, 40, 58)
+    b.Text = titleTxt
+    b.TextColor3 = Color3.fromRGB(241, 245, 249)
+    b.TextSize = 10
+    b.Font = Enum.Font.GothamBold
+    b.ZIndex = 31
+    b.Parent = startPop
+    corner(b, 7)
+    b.MouseButton1Click:Connect(function()
+        startPop.Visible = false
+        fn()
+    end)
+end
+
+popAppBtn(58, "🗡️  KnifeHit.exe", function()
+    knifeApp.open()
+    knifeOn = true
+    setupLevel(1)
+end)
+popAppBtn(87, "🐍  Snake.exe", function()
+    snakeApp.open()
+    resetSnake()
+end)
+popAppBtn(116, "Discord.exe", function()
+    chatApp.open()
+    unreadCount = 0
+    if badgeLbl then badgeLbl.Visible = false end
+end)
+popAppBtn(145, "YouTube.exe (Rick Astley)", function()
+    ytApp.open()
+    rickPlaying = true
+    playPauseBtn.Text = "⏸ Пауза"
+end)
+popAppBtn(174, "TikTok.exe (12 видео)", function()
+    ttApp.open()
+    ttPlaying = true
+    loadTikTokVideo(ttIdx)
+end)
+popAppBtn(203, "Paint.exe (Рисование)", function()
+    paintApp.open()
+end)
+popAppBtn(232, "🔥  DOOM.exe (E1M1 3D)", function()
+    doomApp.open()
+    doomActive = true
+    resetDoomGame()
+end)
+
+local spFooter = Instance.new("Frame")
+spFooter.Size = UDim2.new(1, 0, 0, 36)
+spFooter.Position = UDim2.new(0, 0, 1, -36)
+spFooter.BackgroundColor3 = Color3.fromRGB(15, 19, 29)
+spFooter.BorderSizePixel = 0
+spFooter.ZIndex = 31
+spFooter.Parent = startPop
+corner(spFooter, 12)
+
+local userLbl = Instance.new("TextLabel")
+userLbl.Size = UDim2.new(1, -60, 1, 0)
+userLbl.Position = UDim2.new(0, 12, 0, 0)
+userLbl.BackgroundTransparency = 1
+userLbl.Text = "👤 " .. lp.Name
+userLbl.TextColor3 = Color3.fromRGB(226, 232, 240)
+userLbl.TextSize = 10
+userLbl.Font = Enum.Font.GothamBold
+userLbl.TextXAlignment = Enum.TextXAlignment.Left
+userLbl.ZIndex = 32
+userLbl.Parent = spFooter
+
+local shutBtn = Instance.new("TextButton")
+shutBtn.Size = UDim2.new(0, 26, 0, 24)
+shutBtn.Position = UDim2.new(1, -34, 0.5, -12)
+shutBtn.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+shutBtn.Text = "⏻"
+shutBtn.TextColor3 = Color3.new(1, 1, 1)
+shutBtn.TextSize = 12
+shutBtn.Font = Enum.Font.GothamBold
+shutBtn.ZIndex = 32
+shutBtn.Parent = spFooter
+corner(shutBtn, 6)
+shutBtn.MouseButton1Click:Connect(function() sg:Destroy() end)
+
+-- =========================================================
+-- ПАНЕЛЬ ЗАДАЧ (ТОЛЬКО ПУСК, SNAKE, DISCORD, YOUTUBE)
+-- =========================================================
+local bar = Instance.new("Frame")
+bar.Size = UDim2.new(1, 0, 0, 44)
+bar.Position = UDim2.new(0, 0, 1, -44)
+bar.BackgroundColor3 = Color3.fromRGB(28, 30, 35)
+bar.BackgroundTransparency = 0.08
+bar.BorderSizePixel = 0
+bar.ZIndex = 20
+bar.Parent = desktopArea
+
+local topRule = Instance.new("Frame")
+topRule.Size = UDim2.new(1, 0, 0, 1)
+topRule.BackgroundColor3 = Color3.fromRGB(75, 80, 92)
+topRule.BackgroundTransparency = 0.5
+topRule.BorderSizePixel = 0
+topRule.ZIndex = 21
+topRule.Parent = bar
+
+local weatherBox = Instance.new("Frame")
+weatherBox.Size = UDim2.new(0, 96, 1, -6)
+weatherBox.Position = UDim2.new(0, 6, 0, 3)
+weatherBox.BackgroundTransparency = 1
+weatherBox.ZIndex = 21
+weatherBox.Parent = bar
+
+local cloudIcon = Instance.new("Frame")
+cloudIcon.Size = UDim2.new(0, 18, 0, 10)
+cloudIcon.Position = UDim2.new(0, 8, 0.5, -3)
+cloudIcon.BackgroundColor3 = Color3.fromRGB(186, 230, 253)
+cloudIcon.BorderSizePixel = 0
+cloudIcon.ZIndex = 22
+cloudIcon.Parent = weatherBox
+corner(cloudIcon, 6)
+
+local cloudPuff = Instance.new("Frame")
+cloudPuff.Size = UDim2.new(0, 10, 0, 10)
+cloudPuff.Position = UDim2.new(0, 12, 0.5, -7)
+cloudPuff.BackgroundColor3 = Color3.fromRGB(224, 242, 254)
+cloudPuff.BorderSizePixel = 0
+cloudPuff.ZIndex = 22
+cloudPuff.Parent = weatherBox
+corner(cloudPuff, 8)
+
+local wTemp = Instance.new("TextLabel")
+wTemp.Size = UDim2.new(0, 58, 0, 14)
+wTemp.Position = UDim2.new(0, 32, 0, 6)
+wTemp.BackgroundTransparency = 1
+wTemp.Text = "1°C"
+wTemp.TextColor3 = Color3.fromRGB(241, 245, 249)
+wTemp.TextSize = 11
+wTemp.Font = Enum.Font.GothamMedium
+wTemp.TextXAlignment = Enum.TextXAlignment.Left
+wTemp.ZIndex = 22
+wTemp.Parent = weatherBox
+
+local wDesc = Instance.new("TextLabel")
+wDesc.Size = UDim2.new(0, 58, 0, 13)
+wDesc.Position = UDim2.new(0, 32, 0, 20)
+wDesc.BackgroundTransparency = 1
+wDesc.Text = "Cloudy"
+wDesc.TextColor3 = Color3.fromRGB(180, 186, 198)
+wDesc.TextSize = 10
+wDesc.Font = Enum.Font.Gotham
+wDesc.TextXAlignment = Enum.TextXAlignment.Left
+wDesc.ZIndex = 22
+wDesc.Parent = weatherBox
+
+local centerDock = Instance.new("Frame")
+centerDock.Size = UDim2.new(0, 152, 1, -6)
+centerDock.Position = UDim2.new(0.5, -76, 0, 3)
+centerDock.BackgroundTransparency = 1
+centerDock.ZIndex = 21
+centerDock.Parent = bar
+
+local winLogoBtn = Instance.new("TextButton")
+winLogoBtn.Size = UDim2.new(0, 30, 0, 30)
+winLogoBtn.Position = UDim2.new(0, 6, 0.5, -15)
+winLogoBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+winLogoBtn.BackgroundTransparency = 1
+winLogoBtn.Text = ""
+winLogoBtn.AutoButtonColor = false
+winLogoBtn.ZIndex = 22
+winLogoBtn.Parent = centerDock
+corner(winLogoBtn, 6)
+
+for _, xy in ipairs({{0, 0}, {8, 0}, {0, 8}, {8, 8}}) do
+    local p = Instance.new("Frame")
+    p.Size = UDim2.new(0, 6, 0, 6)
+    p.Position = UDim2.new(0, 8 + xy[1], 0, 8 + xy[2])
+    p.BackgroundColor3 = Color3.fromRGB(56, 189, 248)
+    p.BorderSizePixel = 0
+    p.ZIndex = 23
+    p.Parent = winLogoBtn
+    corner(p, 1)
+    grad(p, Color3.fromRGB(125, 211, 252), Color3.fromRGB(29, 78, 216), 135)
+end
+
+winLogoBtn.MouseButton1Click:Connect(function()
+    startPop.Visible = not startPop.Visible
+end)
+
+local dockSnake = Instance.new("TextButton")
+dockSnake.Size = UDim2.new(0, 28, 0, 28)
+dockSnake.Position = UDim2.new(0, 42, 0.5, -14)
+dockSnake.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+dockSnake.BackgroundTransparency = 0.94
+dockSnake.Text = "🐍"
+dockSnake.TextSize = 14
+dockSnake.ZIndex = 22
+dockSnake.Parent = centerDock
+corner(dockSnake, 6)
+dockSnake.MouseButton1Click:Connect(function()
+    snakeApp.open()
+    resetSnake()
+end)
+
+local dockDiscord = Instance.new("TextButton")
+dockDiscord.Size = UDim2.new(0, 28, 0, 28)
+dockDiscord.Position = UDim2.new(0, 76, 0.5, -14)
+dockDiscord.BackgroundTransparency = 1
+dockDiscord.Text = ""
+dockDiscord.ZIndex = 22
+dockDiscord.Parent = centerDock
+buildDiscordLogo(dockDiscord, 22, 0.98)
+
+badgeLbl = Instance.new("TextLabel")
+badgeLbl.Size = UDim2.new(0, 14, 0, 14)
+badgeLbl.Position = UDim2.new(1, -4, 0, -4)
+badgeLbl.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
+badgeLbl.Text = "1"
+badgeLbl.TextColor3 = Color3.new(1, 1, 1)
+badgeLbl.TextSize = 9
+badgeLbl.Font = Enum.Font.GothamBold
+badgeLbl.Visible = false
+badgeLbl.ZIndex = 25
+badgeLbl.Parent = dockDiscord
+corner(badgeLbl, 10)
+
+dockDiscord.MouseButton1Click:Connect(function()
+    chatApp.open()
+    unreadCount = 0
+    badgeLbl.Visible = false
+end)
+
+local dockYT = Instance.new("TextButton")
+dockYT.Size = UDim2.new(0, 30, 0, 28)
+dockYT.Position = UDim2.new(0, 110, 0.5, -14)
+dockYT.BackgroundTransparency = 1
+dockYT.Text = ""
+dockYT.ZIndex = 22
+dockYT.Parent = centerDock
+buildYouTubeLogo(dockYT, 22, 1.1)
+dockYT.MouseButton1Click:Connect(function()
+    ytApp.open()
+    rickPlaying = true
+    playPauseBtn.Text = "⏸ Пауза"
+end)
+
+local rightTray = Instance.new("Frame")
+rightTray.Size = UDim2.new(0, 128, 1, 0)
+rightTray.Position = UDim2.new(1, -138, 0, 0)
+rightTray.BackgroundTransparency = 1
+rightTray.ZIndex = 21
+rightTray.Parent = bar
+
+local langLbl = Instance.new("TextLabel")
+langLbl.Size = UDim2.new(0, 34, 1, 0)
+langLbl.Position = UDim2.new(0, 0, 0, 0)
+langLbl.BackgroundTransparency = 1
+langLbl.Text = "РУС"
+langLbl.TextColor3 = Color3.fromRGB(226, 232, 240)
+langLbl.TextSize = 10
+langLbl.Font = Enum.Font.GothamMedium
+langLbl.ZIndex = 22
+langLbl.Parent = rightTray
+
+local timeLbl = Instance.new("TextLabel")
+timeLbl.Size = UDim2.new(0, 88, 0, 16)
+timeLbl.Position = UDim2.new(1, -90, 0, 5)
+timeLbl.BackgroundTransparency = 1
+timeLbl.Text = os.date("%H:%M")
+timeLbl.TextColor3 = Color3.fromRGB(241, 245, 249)
+timeLbl.TextSize = 11
+timeLbl.Font = Enum.Font.GothamMedium
+timeLbl.TextXAlignment = Enum.TextXAlignment.Right
+timeLbl.ZIndex = 22
+timeLbl.Parent = rightTray
+
+local dateLbl = Instance.new("TextLabel")
+dateLbl.Size = UDim2.new(0, 88, 0, 14)
+dateLbl.Position = UDim2.new(1, -90, 0, 21)
+dateLbl.BackgroundTransparency = 1
+dateLbl.Text = os.date("%d.%m.%Y")
+dateLbl.TextColor3 = Color3.fromRGB(180, 186, 198)
+dateLbl.TextSize = 10
+dateLbl.Font = Enum.Font.Gotham
+dateLbl.TextXAlignment = Enum.TextXAlignment.Right
+dateLbl.ZIndex = 22
+dateLbl.Parent = rightTray
+
+task.spawn(function()
+    while sg.Parent do
+        timeLbl.Text = os.date("%H:%M")
+        dateLbl.Text = os.date("%d.%m.%Y")
+        task.wait(5)
+    end
+end)
