@@ -1,380 +1,563 @@
 -- ============================================================================
--- STANDALONE BABFT AUTOFARM SCRIPT (SAFE PLATFORM + STAGE TRIGGER FIX)
--- Невидимая платформа под ногами + проход триггеров этапов + ожидание золота 5 сек
+-- STANDALONE BABFT AUTOFARM SCRIPT (STATS TAB + TELEGRAM / DISCORD WEBHOOKS)
+-- Горячая клавиша открытия/скрытия меню: RightShift
 -- ============================================================================
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local VirtualUser = game:GetService("VirtualUser")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
 local CoreGui = game:GetService("CoreGui")
 local Workspace = game:GetService("Workspace")
 
 local LocalPlayer = Players.LocalPlayer or Players:WaitForChild("LocalPlayer", 30)
-local GUI_NAME = "BABFT_Standalone_AutoFarm"
+local GUI_NAME = "BABFT_Standalone_AutoFarm_UI"
 
-local function cleanupOldGui()
-    pcall(function()
-        if CoreGui:FindFirstChild(GUI_NAME) then
-            CoreGui[GUI_NAME]:Destroy()
-        end
-    end)
-    pcall(function()
-        local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
-        if pg and pg:FindFirstChild(GUI_NAME) then
-            pg[GUI_NAME]:Destroy()
-        end
-    end)
+local function cleanupOldGuiAndPlatforms()
+	pcall(function()
+		if CoreGui:FindFirstChild(GUI_NAME) then
+			CoreGui[GUI_NAME]:Destroy()
+		end
+	end)
+	pcall(function()
+		local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+		if pg and pg:FindFirstChild(GUI_NAME) then
+			pg[GUI_NAME]:Destroy()
+		end
+	end)
+	pcall(function()
+		for _, obj in ipairs(Workspace:GetChildren()) do
+			if obj.Name == "BABFT_Static_TP_Platform" or obj.Name == "BABFT_TP_Platform" then
+				obj:Destroy()
+			end
+		end
+	end)
 end
-cleanupOldGui()
+cleanupOldGuiAndPlatforms()
 
 -- ============================================================================
--- КОНФИГУРАЦИЯ И СОСТОЯНИЕ
+-- НАСТРОЙКИ И СОСТОЯНИЕ
 -- ============================================================================
 local Config = {
-    Enabled = false,
-    MoveMode = "Flight",          -- "Flight" | "Teleport"
-    GetGoldBlock = true,          -- true = забирать золотой блок | false = стоп до золотого блока
-    ClaimWithoutReset = true,     -- true = получать награду на локации без ресета
-    AntiAFK = true,               -- защита от кика за 20 минут бездействия
-    FlightSpeed = 72,             -- настраиваемая скорость полёта
-    MinFlightSpeed = 20,
-    MaxFlightSpeed = 250,
-    FlightSpeedStep = 10,
-    StageGoldTimeout = 5.0,       -- макс. ожидание золота за локацию перед скипом (сек)
-    CycleCooldown = 1.2,          -- пауза между кругами
+	Enabled = false,
+	MoveMode = "Flight",          -- "Flight" | "Teleport"
+	GetGoldBlock = true,          -- true = до голд-блока/сундука + ресет | false = до 8200 + ресет
+	AntiAFK = true,               -- защита от кика за 20 минут АФК
+	AutoReconnect = true,         -- авто-перезаход при дисконнекте (в т.ч. 1025)
+
+	FlightSpeed = 250,            -- начальная скорость полёта
+	MinFlightSpeed = 200,
+	MaxFlightSpeed = 750,
+	FlightSpeedStep = 25,
+
+	TeleportSpeed = 50,           -- базовая скорость ТП
+	MinTeleportSpeed = 10,
+	MaxTeleportSpeed = 250,
+	TeleportSpeedStep = 10,
+
+	CycleCooldown = 1.5,          -- пауза между кругами (сек)
+	MinCooldown = 0.5,
+	MaxCooldown = 10.0,
+	CooldownStep = 0.5,
+
+	-- Настройки вкладки статистики и уведомлений
+	StatsTabOpen = false,
+	NotifyEnabled = true,
+	NotifyIntervalMin = 5,        -- отправка статы каждые N минут
+	MinNotifyInterval = 1,
+	MaxNotifyInterval = 120,
+	NotifyIntervalStep = 1,
+
+	DiscordWebhook = "",
+	TelegramToken = "",
+	TelegramChatId = "",
 }
 
 local Stats = {
-    Runs = 0,
-    SessionGold = 0,
-    LastGold = 0,
-    Status = "Idle",
+	Runs = 0,
+	SessionGold = 0,
+	LastGold = 0,
+	GoldInitialized = false,
+	KicksCount = 0,
+	LastKickReason = "Нет",
+	SessionStartTime = os.time(),
+	Status = "Остановлен",
 }
 
--- Координаты этапов реки BABFT
-local STAGE_WAYPOINTS = {
-    Vector3.new(-52, 62, -420),
-    Vector3.new(-52, 62, 600),
-    Vector3.new(-52, 62, 2200),
-    Vector3.new(-52, 62, 3800),
-    Vector3.new(-52, 62, 5400),
-    Vector3.new(-52, 62, 7000),
-    Vector3.new(-52, 56, 8600),
+local FIRST_STAGE_HOLD_TIME = 1.2
+
+local STAGE_Z_LIST = {
+	1200,
+	2000,
+	2800,
+	3600,
+	4400,
+	5100,
+	5800,
+	6600,
+	7400,
+	8200,
 }
 
-local PRE_GOLD_STOP_POS = Vector3.new(-52, 52, 9220)
-local GOLD_BLOCK_POS = Vector3.new(-52, -356, 9495)
+local EXTRA_FLIGHT_Z = 8600
+local GOLD_BLOCK_TP_POS = Vector3.new(-52, -358, 9495)
+local GOLD_BLOCK_FLIGHT_POS = Vector3.new(-52, -358, 9495)
+
+local function makeStagePos(zCoord, yCoord)
+	return Vector3.new(-52, yCoord or 62, zCoord)
+end
 
 -- ============================================================================
--- ПАЛИТРА И ХЕЛПЕРЫ UI
+-- ПАЛИТРА И УТИЛИТЫ ИНТЕРФЕЙСА
 -- ============================================================================
 local Theme = {
-    BG = Color3.fromRGB(14, 16, 21),
-    Panel = Color3.fromRGB(21, 24, 31),
-    Elevated = Color3.fromRGB(29, 33, 43),
-    Border = Color3.fromRGB(45, 52, 68),
-    Text = Color3.fromRGB(244, 246, 250),
-    Muted = Color3.fromRGB(138, 146, 162),
-    Accent = Color3.fromRGB(242, 145, 48),
-    Gold = Color3.fromRGB(255, 204, 62),
-    Success = Color3.fromRGB(72, 206, 126),
-    Danger = Color3.fromRGB(224, 72, 72),
-    FontBold = Enum.Font.GothamBold,
-    FontRegular = Enum.Font.Gotham,
+	BG = Color3.fromRGB(14, 16, 21),
+	Panel = Color3.fromRGB(21, 24, 31),
+	Elevated = Color3.fromRGB(29, 33, 43),
+	Border = Color3.fromRGB(45, 52, 68),
+	Text = Color3.fromRGB(244, 246, 250),
+	Muted = Color3.fromRGB(138, 146, 162),
+	Accent = Color3.fromRGB(242, 145, 48),
+	Gold = Color3.fromRGB(255, 204, 62),
+	Success = Color3.fromRGB(72, 206, 126),
+	Danger = Color3.fromRGB(224, 72, 72),
+	Discord = Color3.fromRGB(88, 101, 242),
+	Telegram = Color3.fromRGB(42, 171, 238),
+	FontBold = Enum.Font.GothamBold,
+	FontRegular = Enum.Font.Gotham,
 }
 
 local function addCorner(inst, radius)
-    local cr = Instance.new("UICorner")
-    cr.CornerRadius = UDim.new(0, radius or 8)
-    cr.Parent = inst
-    return cr
+	local cr = Instance.new("UICorner")
+	cr.CornerRadius = UDim.new(0, radius or 8)
+	cr.Parent = inst
+	return cr
 end
 
 local function addStroke(inst, color, thickness)
-    local st = Instance.new("UIStroke")
-    st.Color = color or Theme.Border
-    st.Thickness = thickness or 1
-    st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    st.Parent = inst
-    return st
+	local st = Instance.new("UIStroke")
+	st.Color = color or Theme.Border
+	st.Thickness = thickness or 1
+	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	st.Parent = inst
+	return st
 end
 
 local function formatNum(n)
-    local num = math.floor(tonumber(n) or 0)
-    local s = tostring(num)
-    while true do
-        local k
-        s, k = string.gsub(s, "^(-?%d+)(%d%d%d)", "%1 %2")
-        if k == 0 then break end
-    end
-    return s
+	local num = math.floor(tonumber(n) or 0)
+	local s = tostring(num)
+	while true do
+		local k
+		s, k = string.gsub(s, "^(-?%d+)(%d%d%d)", "%1 %2")
+		if k == 0 then break end
+	end
+	return s
+end
+
+local function formatDuration(sec)
+	sec = math.max(0, math.floor(sec))
+	local h = math.floor(sec / 3600)
+	local m = math.floor((sec % 3600) / 60)
+	local s = sec % 60
+	if h > 0 then
+		return string.format("%dч %02dм %02dс", h, m, s)
+	else
+		return string.format("%dм %02dс", m, s)
+	end
+end
+
+local function trimStr(s)
+	return (tostring(s or ""):gsub("^%s*(.-)%s*$", "%1"))
+end
+
+local function parseNumericValue(raw)
+	if typeof(raw) == "number" then
+		return raw
+	end
+	if typeof(raw) == "string" then
+		local cleaned = string.gsub(raw, "[^%d%-%.]", "")
+		return tonumber(cleaned) or 0
+	end
+	return 0
+end
+
+local function findGoldStatObject()
+	if not LocalPlayer then return nil end
+
+	local ls = LocalPlayer:FindFirstChild("leaderstats")
+	if ls then
+		local candidates = { "Gold", "gold", "Golds", "golds", "Coins", "coins", "Cash", "cash" }
+		for _, name in ipairs(candidates) do
+			local obj = ls:FindFirstChild(name)
+			if obj and obj:IsA("ValueBase") then
+				return obj
+			end
+		end
+		for _, child in ipairs(ls:GetChildren()) do
+			if child:IsA("ValueBase") then
+				local low = string.lower(child.Name)
+				if string.find(low, "gold") or string.find(low, "coin") or string.find(low, "cash") or string.find(low, "money") then
+					return child
+				end
+			end
+		end
+		for _, child in ipairs(ls:GetChildren()) do
+			if child:IsA("IntValue") or child:IsA("NumberValue") then
+				return child
+			end
+		end
+	end
+
+	for _, desc in ipairs(LocalPlayer:GetDescendants()) do
+		if desc:IsA("IntValue") or desc:IsA("NumberValue") then
+			local low = string.lower(desc.Name)
+			if low == "gold" or string.find(low, "gold") then
+				return desc
+			end
+		end
+	end
+
+	return nil
 end
 
 local function getGoldValue()
-    local val = 0
-    pcall(function()
-        local ls = LocalPlayer and LocalPlayer:FindFirstChild("leaderstats")
-        local g = ls and (ls:FindFirstChild("Gold") or ls:FindFirstChild("gold"))
-        if g and g:IsA("ValueBase") then
-            val = tonumber(g.Value) or 0
-        end
-    end)
-    return val
-end
-
-Stats.LastGold = getGoldValue()
-
--- ============================================================================
--- НЕВИДИМАЯ ПЛАТФОРМА ПОД НОГАМИ ПЕРСОНАЖА
--- ============================================================================
-local safePlatform = nil
-local platformConn = nil
-
-local function getRoot()
-    local char = LocalPlayer and LocalPlayer.Character
-    if not char then return nil, nil end
-    local hrp = char:FindFirstChild("HumanoidRootPart")
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    return hrp, hum
-end
-
-local function destroySafePlatform()
-    if platformConn then
-        platformConn:Disconnect()
-        platformConn = nil
-    end
-    if safePlatform and safePlatform.Parent then
-        safePlatform:Destroy()
-    end
-    safePlatform = nil
-end
-
-local function ensureSafePlatform()
-    if safePlatform and safePlatform.Parent then
-        return safePlatform
-    end
-
-    local p = Instance.new("Part")
-    p.Name = "SPRB_SafePlatform"
-    p.Size = Vector3.new(10, 1, 10)
-    p.Anchored = true
-    p.CanCollide = true
-    p.CanTouch = false
-    p.CanQuery = false
-    p.Transparency = 1
-    p.Material = Enum.Material.SmoothPlastic
-    p.Parent = Workspace
-    safePlatform = p
-
-    platformConn = RunService.Heartbeat:Connect(function()
-        if not Config.Enabled or not safePlatform or not safePlatform.Parent then
-            return
-        end
-        local hrp = select(1, getRoot())
-        if hrp and hrp.Parent then
-            safePlatform.Position = hrp.Position - Vector3.new(0, 3.6, 0)
-        end
-    end)
-
-    return safePlatform
+	local val = 0
+	pcall(function()
+		local obj = findGoldStatObject()
+		if obj then
+			val = parseNumericValue(obj.Value)
+		end
+	end)
+	return val
 end
 
 -- ============================================================================
--- ПОИСК ЦЕЛЕЙ НА ЛОКАЦИИ (СУНДУК / ЗОЛОТОЙ БЛОК)
+-- HTTP-ОТПРАВКА В DISCORD WEBHOOK И TELEGRAM BOT
 -- ============================================================================
-local function findStageTargetPosition(forGoldBlock)
-    local targetPos = forGoldBlock and GOLD_BLOCK_POS or PRE_GOLD_STOP_POS
+local function sendHttpPost(url, jsonBody)
+	local reqFunc = (syn and syn.request)
+		or (http and http.request)
+		or http_request
+		or (fluxus and fluxus.request)
+		or request
 
-    local stagesFolder = Workspace:FindFirstChild("Stages")
-    if stagesFolder then
-        if forGoldBlock then
-            local endStage = stagesFolder:FindFirstChild("TheEnd") or stagesFolder:FindFirstChild("End")
-            if endStage then
-                local goldPart = endStage:FindFirstChild("GoldenBlock", true)
-                    or endStage:FindFirstChild("GoldBlock", true)
-                    or endStage:FindFirstChildWhichIsA("BasePart", true)
-                if goldPart then
-                    targetPos = goldPart.Position + Vector3.new(0, 3, 0)
-                end
-            end
-        else
-            local chestStage = stagesFolder:FindFirstChild("ChestStage") or stagesFolder:FindFirstChild("End")
-            if chestStage then
-                local chestPart = chestStage:FindFirstChild("Chest", true)
-                    or chestStage:FindFirstChildWhichIsA("BasePart", true)
-                if chestPart then
-                    targetPos = chestPart.Position + Vector3.new(0, 5, -14)
-                end
-            end
-        end
-    end
+	if reqFunc then
+		local ok, res = pcall(function()
+			return reqFunc({
+				Url = url,
+				Method = "POST",
+				Headers = {
+					["Content-Type"] = "application/json",
+				},
+				Body = jsonBody,
+			})
+		end)
+		if ok and res then
+			local code = tonumber(res.StatusCode) or 0
+			return code >= 200 and code < 300
+		end
+	end
 
-    return targetPos
+	local ok2 = pcall(function()
+		HttpService:PostAsync(url, jsonBody, Enum.HttpContentType.ApplicationJson, false)
+	end)
+	return ok2
+end
+
+local function sendNotificationReport(eventTitle, isKickAlert, kickDetails)
+	local webhook = trimStr(Config.DiscordWebhook)
+	local tgToken = trimStr(Config.TelegramToken)
+	local tgChat = trimStr(Config.TelegramChatId)
+
+	if webhook == "" and (tgToken == "" or tgChat == "") then
+		return false, "Не указан Webhook или TG Token/Chat ID"
+	end
+
+	local playerName = LocalPlayer and LocalPlayer.Name or "Unknown"
+	local currentBalance = getGoldValue()
+	local uptime = formatDuration(os.time() - Stats.SessionStartTime)
+	local sentAny = false
+
+	-- 1. Отправка в Discord Webhook
+	if webhook ~= "" and string.find(webhook, "^https?://") then
+		local embedColor = isKickAlert and 14698568 or 16763966
+		local fields = {
+			{ name = "Игрок", value = playerName, inline = true },
+			{ name = "Режим", value = string.format("%s (%s)", Config.MoveMode, Config.GetGoldBlock and "С золотом" or "Без золота"), inline = true },
+			{ name = "Заходов", value = tostring(Stats.Runs), inline = true },
+			{ name = "Заработано за сессию", value = formatNum(Stats.SessionGold) .. " G", inline = true },
+			{ name = "Текущий баланс", value = formatNum(currentBalance) .. " G", inline = true },
+			{ name = "Время работы", value = uptime, inline = true },
+		}
+		if isKickAlert or Stats.KicksCount > 0 then
+			table.insert(fields, {
+				name = "Кики / Дисконнекты",
+				value = string.format("Всего: %d\nПоследний: %s", Stats.KicksCount, tostring(kickDetails or Stats.LastKickReason)),
+				inline = false,
+			})
+		end
+
+		local payload = {
+			username = "BABFT AutoFarm",
+			embeds = {
+				{
+					title = eventTitle,
+					color = embedColor,
+					fields = fields,
+					footer = { text = "BABFT AutoFarm Monitor" },
+				},
+			},
+		}
+
+		local okJson, encoded = pcall(function()
+			return HttpService:JSONEncode(payload)
+		end)
+		if okJson and encoded then
+			if sendHttpPost(webhook, encoded) then
+				sentAny = true
+			end
+		end
+	end
+
+	-- 2. Отправка в Telegram Bot API
+	if tgToken ~= "" and tgChat ~= "" then
+		local lines = {
+			(isKickAlert and "🚨 " or "📊 ") .. eventTitle,
+			"",
+			"👤 Игрок: " .. playerName,
+			string.format("⚙️ Режим: %s (%s)", Config.MoveMode, Config.GetGoldBlock and "С золотом" or "Без золота"),
+			"🔄 Заходов: " .. tostring(Stats.Runs),
+			"💰 Заработано: " .. formatNum(Stats.SessionGold) .. " G",
+			"🏦 Баланс: " .. formatNum(currentBalance) .. " G",
+			"⏱ В работе: " .. uptime,
+		}
+		if isKickAlert or Stats.KicksCount > 0 then
+			table.insert(lines, string.format("⚠️ Кики: %d (%s)", Stats.KicksCount, tostring(kickDetails or Stats.LastKickReason)))
+		end
+
+		local tgUrl = string.format("https://api.telegram.org/bot%s/sendMessage", tgToken)
+		local tgPayload = {
+			chat_id = tgChat,
+			text = table.concat(lines, "\n"),
+		}
+		local okJson, encoded = pcall(function()
+			return HttpService:JSONEncode(tgPayload)
+		end)
+		if okJson and encoded then
+			if sendHttpPost(tgUrl, encoded) then
+				sentAny = true
+			end
+		end
+	end
+
+	if sentAny then
+		return true, "Отправлено"
+	else
+		return false, "Ошибка отправки (проверьте токен/вебхук)"
+	end
 end
 
 -- ============================================================================
--- ПЕРЕМЕЩЕНИЕ ПЕРСОНАЖА (TELEPORT С ПРОХОДОМ ТРИГГЕРА / FLIGHT)
+-- СТАТИЧНЫЕ ПЛАТФОРМЫ ДЛЯ ТЕЛЕПОРТА
 -- ============================================================================
-local function setCharacterNoclip(state)
-    local char = LocalPlayer and LocalPlayer.Character
-    if not char then return end
-    for _, part in ipairs(char:GetDescendants()) do
-        if part:IsA("BasePart") and part ~= safePlatform then
-            part.CanCollide = not state
-        end
-    end
+local activeStaticPlatforms = {}
+
+local function clearStaticPlatforms()
+	for _, plat in ipairs(activeStaticPlatforms) do
+		if plat and plat.Parent then
+			pcall(function() plat:Destroy() end)
+		end
+	end
+	table.clear(activeStaticPlatforms)
 end
 
-local function teleportAndTriggerStage(pos)
-    local hrp, hum = getRoot()
-    if not hrp then return false end
-    if hum and hum.Sit then
-        hum.Sit = false
-        task.wait(0.05)
-    end
+local function createStaticPlatformAt(pos)
+	local p = Instance.new("Part")
+	p.Name = "BABFT_Static_TP_Platform"
+	p.Size = Vector3.new(16, 1, 16)
+	p.Position = pos - Vector3.new(0, 3.6, 0)
+	p.Anchored = true
+	p.CanCollide = true
+	p.CanTouch = false
+	p.CanQuery = false
+	p.Transparency = 1
+	p.Material = Enum.Material.SmoothPlastic
+	p.Parent = Workspace
+	table.insert(activeStaticPlatforms, p)
+	return p
+end
 
-    ensureSafePlatform()
+local function getAliveRoot()
+	local char = LocalPlayer and LocalPlayer.Character
+	if not char or not char.Parent then return nil, nil, nil end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hrp.Parent or not hum or not hum.Parent then
+		return nil, nil, nil
+	end
+	if hum.Health <= 0 or hum:GetState() == Enum.HumanoidStateType.Dead then
+		return nil, nil, nil
+	end
+	return hrp, hum, char
+end
 
-    -- Короткий проход через точку этапа, чтобы триггер локи успел среагировать
-    local offsets = {
-        Vector3.new(0, 0, -18),
-        Vector3.new(0, 0, 0),
-        Vector3.new(0, 0, 18),
-        Vector3.new(0, 0, 0),
-    }
+local function waitForFreshCharacter(maxWait)
+	local deadline = os.clock() + (maxWait or 12)
+	while Config.Enabled and os.clock() < deadline do
+		local hrp, hum, char = getAliveRoot()
+		if hrp and hum and char then
+			task.wait(0.25)
+			local hrp2, hum2, char2 = getAliveRoot()
+			if hrp2 and hum2 and char2 then
+				return hrp2, hum2, char2
+			end
+		end
+		task.wait(0.2)
+	end
+	return getAliveRoot()
+end
 
-    for _, off in ipairs(offsets) do
-        if not Config.Enabled or not hrp or not hrp.Parent then
-            return false
-        end
-        local stepPos = pos + off
-        hrp.AssemblyLinearVelocity = Vector3.zero
-        hrp.AssemblyAngularVelocity = Vector3.zero
-        hrp.CFrame = CFrame.new(stepPos)
-        if safePlatform and safePlatform.Parent then
-            safePlatform.Position = stepPos - Vector3.new(0, 3.6, 0)
-        end
-        task.wait(0.08)
-    end
+-- ============================================================================
+-- ПОИСК ЦЕЛИ СУНДУКА / БЛОКА ЗОЛОТА
+-- ============================================================================
+local function findChestTargetPosition(modeName)
+	local fallback = (modeName == "Teleport") and GOLD_BLOCK_TP_POS or GOLD_BLOCK_FLIGHT_POS
+	local stagesFolder = Workspace:FindFirstChild("Stages")
+	if stagesFolder then
+		local endStage = stagesFolder:FindFirstChild("TheEnd") or stagesFolder:FindFirstChild("End") or stagesFolder:FindFirstChild("ChestStage")
+		if endStage then
+			local targetPart = endStage:FindFirstChild("GoldenBlock", true)
+				or endStage:FindFirstChild("GoldBlock", true)
+				or endStage:FindFirstChild("Chest", true)
+				or endStage:FindFirstChildWhichIsA("BasePart", true)
+			if targetPart then
+				return Vector3.new(targetPart.Position.X, targetPart.Position.Y + 2, targetPart.Position.Z)
+			end
+		end
+	end
+	return fallback
+end
 
-    return true
+-- ============================================================================
+-- ПЕРЕМЕЩЕНИЕ (СТАТИЧНЫЙ ТП / ПОЛЁТ С ПОЛНОЙ ОСТАНОВКОЙ У ЦЕЛИ)
+-- ============================================================================
+local function stopFlightForces(hrp)
+	if not hrp or not hrp.Parent then return end
+	local bv = hrp:FindFirstChild("BABFT_AutoFarm_BV")
+	local bg = hrp:FindFirstChild("BABFT_AutoFarm_BG")
+	if bv then bv:Destroy() end
+	if bg then bg:Destroy() end
+	pcall(function()
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+	end)
+end
+
+local function teleportStaticToPos(pos, stayOverride)
+	local hrp, hum = getAliveRoot()
+	if not hrp then return false end
+	if hum and hum.Sit then
+		hum.Sit = false
+		task.wait(0.06)
+	end
+
+	stopFlightForces(hrp)
+	createStaticPlatformAt(pos)
+
+	local stayDelay = stayOverride or math.clamp(80 / math.max(Config.TeleportSpeed, 1), 0.40, 1.50)
+	local elapsed = 0
+	while Config.Enabled and elapsed < stayDelay do
+		local curHrp = getAliveRoot()
+		if not curHrp then return false end
+		curHrp.AssemblyLinearVelocity = Vector3.zero
+		curHrp.AssemblyAngularVelocity = Vector3.zero
+		curHrp.CFrame = CFrame.new(pos)
+		task.wait(0.08)
+		elapsed = elapsed + 0.08
+	end
+
+	return Config.Enabled
 end
 
 local function flyToPos(pos)
-    local hrp, hum = getRoot()
-    if not hrp then return false end
-    if hum and hum.Sit then
-        hum.Sit = false
-    end
+	local hrp, hum = getAliveRoot()
+	if not hrp then return false end
+	if hum and hum.Sit then
+		hum.Sit = false
+	end
 
-    ensureSafePlatform()
+	local bv = hrp:FindFirstChild("BABFT_AutoFarm_BV")
+	if not bv then
+		bv = Instance.new("BodyVelocity")
+		bv.Name = "BABFT_AutoFarm_BV"
+		bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+		bv.Parent = hrp
+	end
 
-    local bv = hrp:FindFirstChild("SPRB_AutoFarm_BV")
-    if not bv then
-        bv = Instance.new("BodyVelocity")
-        bv.Name = "SPRB_AutoFarm_BV"
-        bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
-        bv.Parent = hrp
-    end
+	local bg = hrp:FindFirstChild("BABFT_AutoFarm_BG")
+	if not bg then
+		bg = Instance.new("BodyGyro")
+		bg.Name = "BABFT_AutoFarm_BG"
+		bg.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
+		bg.P = 3000
+		bg.Parent = hrp
+	end
 
-    local bg = hrp:FindFirstChild("SPRB_AutoFarm_BG")
-    if not bg then
-        bg = Instance.new("BodyGyro")
-        bg.Name = "SPRB_AutoFarm_BG"
-        bg.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
-        bg.P = 3000
-        bg.Parent = hrp
-    end
+	local arrivalRadius = math.clamp(Config.FlightSpeed * 0.035, 6, 20)
 
-    bg.CFrame = CFrame.lookAt(hrp.Position, pos)
+	while Config.Enabled do
+		local curHrp = getAliveRoot()
+		if not curHrp then return false end
 
-    while Config.Enabled and hrp and hrp.Parent do
-        local toTarget = pos - hrp.Position
-        local dist = toTarget.Magnitude
-        if dist <= 6 then
-            break
-        end
-        local dir = toTarget.Unit
-        bv.Velocity = dir * Config.FlightSpeed
-        bg.CFrame = CFrame.lookAt(hrp.Position, pos)
-        RunService.Heartbeat:Wait()
-    end
+		local toTarget = pos - curHrp.Position
+		local dist = toTarget.Magnitude
+		if dist <= arrivalRadius then
+			break
+		end
 
-    if bv and bv.Parent then
-        bv.Velocity = Vector3.zero
-    end
-    return Config.Enabled
+		local dir = toTarget.Unit
+		bv.Velocity = dir * Config.FlightSpeed
+		bg.CFrame = CFrame.lookAt(curHrp.Position, pos)
+		RunService.Heartbeat:Wait()
+	end
+
+	stopFlightForces(getAliveRoot())
+	return Config.Enabled
 end
 
-local function moveToPosition(pos)
-    if not Config.Enabled then return false end
-    setCharacterNoclip(true)
-    if Config.MoveMode == "Teleport" then
-        return teleportAndTriggerStage(pos)
-    else
-        return flyToPos(pos)
-    end
+local function cleanupMovementAndPlatforms()
+	local char = LocalPlayer and LocalPlayer.Character
+	if char then
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			stopFlightForces(hrp)
+		end
+	end
+	clearStaticPlatforms()
 end
 
-local function cleanupFlightAndPlatform()
-    local hrp = select(1, getRoot())
-    if hrp then
-        local bv = hrp:FindFirstChild("SPRB_AutoFarm_BV")
-        local bg = hrp:FindFirstChild("SPRB_AutoFarm_BG")
-        if bv then bv:Destroy() end
-        if bg then bg:Destroy() end
-    end
-    destroySafePlatform()
-    setCharacterNoclip(false)
-end
-
--- ============================================================================
--- ОЖИДАНИЕ ЗОЛОТА ЗА ЛОКАЦИЮ (МАКС 5 СЕК, ДАЛЕЕ СКИП) И АНТИ-АФК
--- ============================================================================
-local function waitGoldOnCurrentStage(stageLabel, updateStatusFn)
-    local startGold = getGoldValue()
-    local elapsed = 0
-    local step = 0.15
-
-    while Config.Enabled and elapsed < Config.StageGoldTimeout do
-        local nowGold = getGoldValue()
-        if nowGold > startGold then
-            local gained = nowGold - startGold
-            Stats.SessionGold = Stats.SessionGold + gained
-            Stats.LastGold = nowGold
-            if updateStatusFn then
-                updateStatusFn(string.format("%s: +%s G (следующая)", stageLabel, formatNum(gained)), Theme.Success)
-            end
-            task.wait(0.15)
-            return true
-        end
-
-        if updateStatusFn then
-            local leftTime = math.max(0, Config.StageGoldTimeout - elapsed)
-            updateStatusFn(string.format("%s: ждём золото (%.1fс)", stageLabel, leftTime), Theme.Accent)
-        end
-
-        task.wait(step)
-        elapsed = elapsed + step
-    end
-
-    if Config.Enabled and updateStatusFn then
-        updateStatusFn(string.format("%s: золото не пришло — скип", stageLabel), Theme.Muted)
-    end
-    return false
+local function instantResetCharacter()
+	cleanupMovementAndPlatforms()
+	local _, hum = getAliveRoot()
+	pcall(function()
+		if hum and hum.Parent then
+			hum.Health = 0
+		end
+	end)
 end
 
 local function triggerAntiAFK()
-    if not Config.AntiAFK then return end
-    pcall(function()
-        VirtualUser:CaptureController()
-        VirtualUser:ClickButton2(Vector2.new())
-    end)
+	if not Config.AntiAFK then return end
+	pcall(function()
+		VirtualUser:CaptureController()
+		VirtualUser:ClickButton2(Vector2.new())
+	end)
 end
 
 -- ============================================================================
--- ПОСТРОЕНИЕ GUI
+-- ПОСТРОЕНИЕ GUI (ОСНОВНОЕ ОКНО + ВЫДВИЖНАЯ ВКЛАДКА СТАТИСТИКИ)
 -- ============================================================================
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = GUI_NAME
@@ -382,10 +565,10 @@ screenGui.ResetOnSpawn = false
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
 local okParent = pcall(function()
-    screenGui.Parent = CoreGui
+	screenGui.Parent = CoreGui
 end)
 if not okParent or not screenGui.Parent then
-    screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+	screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 end
 
 local toggleBtn = Instance.new("TextButton")
@@ -407,8 +590,8 @@ addStroke(toggleBtn, Theme.Accent, 1.2)
 
 local mainWin = Instance.new("Frame")
 mainWin.Name = "AutoFarmWindow"
-mainWin.Size = UDim2.new(0, 344, 0, 412)
-mainWin.Position = UDim2.new(0.5, -172, 0.5, -206)
+mainWin.Size = UDim2.new(0, 352, 0, 446)
+mainWin.Position = UDim2.new(0.5, -176, 0.5, -223)
 mainWin.BackgroundColor3 = Theme.BG
 mainWin.BorderSizePixel = 0
 mainWin.Active = true
@@ -428,7 +611,7 @@ header.Parent = mainWin
 addCorner(header, 14)
 
 local titleLbl = Instance.new("TextLabel")
-titleLbl.Size = UDim2.new(1, -80, 1, 0)
+titleLbl.Size = UDim2.new(0, 150, 1, 0)
 titleLbl.Position = UDim2.new(0, 14, 0, 0)
 titleLbl.BackgroundTransparency = 1
 titleLbl.Text = "BABFT • AutoFarm"
@@ -438,6 +621,20 @@ titleLbl.Font = Theme.FontBold
 titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 titleLbl.ZIndex = 12
 titleLbl.Parent = header
+
+local statsTabBtn = Instance.new("TextButton")
+statsTabBtn.Size = UDim2.new(0, 82, 0, 26)
+statsTabBtn.Position = UDim2.new(1, -150, 0.5, -13)
+statsTabBtn.BackgroundColor3 = Theme.Elevated
+statsTabBtn.BorderSizePixel = 0
+statsTabBtn.Text = "Стата ▶"
+statsTabBtn.TextColor3 = Theme.Gold
+statsTabBtn.TextSize = 11
+statsTabBtn.Font = Theme.FontBold
+statsTabBtn.ZIndex = 12
+statsTabBtn.Parent = header
+addCorner(statsTabBtn, 6)
+addStroke(statsTabBtn, Theme.Gold, 1)
 
 local hideBtn = Instance.new("TextButton")
 hideBtn.Size = UDim2.new(0, 26, 0, 26)
@@ -464,19 +661,281 @@ closeBtn.Parent = header
 addCorner(closeBtn, 6)
 
 local function makeCrossLine(deg)
-    local bar = Instance.new("Frame")
-    bar.Size = UDim2.new(0, 12, 0, 2)
-    bar.Position = UDim2.new(0.5, -6, 0.5, -1)
-    bar.Rotation = deg
-    bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    bar.BorderSizePixel = 0
-    bar.ZIndex = 13
-    bar.Parent = closeBtn
-    addCorner(bar, 1)
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.new(0, 12, 0, 2)
+	bar.Position = UDim2.new(0.5, -6, 0.5, -1)
+	bar.Rotation = deg
+	bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	bar.BorderSizePixel = 0
+	bar.ZIndex = 13
+	bar.Parent = closeBtn
+	addCorner(bar, 1)
 end
 makeCrossLine(45)
 makeCrossLine(-45)
 
+-- ============================================================================
+-- РАЗВОРАЧИВАЕМАЯ ВКЛАДКА СТАТИСТИКИ И УВЕДОМЛЕНИЙ (TG / DISCORD)
+-- ============================================================================
+local statsDrawer = Instance.new("Frame")
+statsDrawer.Name = "StatsNotificationDrawer"
+statsDrawer.Size = UDim2.new(0, 310, 1, 0)
+statsDrawer.Position = UDim2.new(1, 8, 0, 0)
+statsDrawer.BackgroundColor3 = Theme.BG
+statsDrawer.BorderSizePixel = 0
+statsDrawer.Visible = false
+statsDrawer.ZIndex = 10
+statsDrawer.Parent = mainWin
+addCorner(statsDrawer, 14)
+addStroke(statsDrawer, Theme.Border, 1.3)
+
+local drawerHeader = Instance.new("Frame")
+drawerHeader.Size = UDim2.new(1, 0, 0, 42)
+drawerHeader.BackgroundColor3 = Theme.Panel
+drawerHeader.BorderSizePixel = 0
+drawerHeader.ZIndex = 11
+drawerHeader.Parent = statsDrawer
+addCorner(drawerHeader, 14)
+
+local drawerTitle = Instance.new("TextLabel")
+drawerTitle.Size = UDim2.new(1, -20, 1, 0)
+drawerTitle.Position = UDim2.new(0, 12, 0, 0)
+drawerTitle.BackgroundTransparency = 1
+drawerTitle.Text = "Статистика и уведомления"
+drawerTitle.TextColor3 = Theme.Gold
+drawerTitle.TextSize = 13
+drawerTitle.Font = Theme.FontBold
+drawerTitle.TextXAlignment = Enum.TextXAlignment.Left
+drawerTitle.ZIndex = 12
+drawerTitle.Parent = drawerHeader
+
+-- Карточка живой статистики
+local liveStatsCard = Instance.new("Frame")
+liveStatsCard.Size = UDim2.new(1, -24, 0, 86)
+liveStatsCard.Position = UDim2.new(0, 12, 0, 50)
+liveStatsCard.BackgroundColor3 = Theme.Panel
+liveStatsCard.BorderSizePixel = 0
+liveStatsCard.ZIndex = 11
+liveStatsCard.Parent = statsDrawer
+addCorner(liveStatsCard, 10)
+addStroke(liveStatsCard, Theme.Border, 1)
+
+local liveStatsText = Instance.new("TextLabel")
+liveStatsText.Size = UDim2.new(1, -16, 1, -12)
+liveStatsText.Position = UDim2.new(0, 8, 0, 6)
+liveStatsText.BackgroundTransparency = 1
+liveStatsText.Text = "Время: 0м 00с  •  Баланс: 0 G\nКиков: 0 (Нет)\nСлед. отчёт: через 5 мин"
+liveStatsText.TextColor3 = Theme.Text
+liveStatsText.TextSize = 11
+liveStatsText.Font = Theme.FontRegular
+liveStatsText.TextXAlignment = Enum.TextXAlignment.Left
+liveStatsText.TextYAlignment = Enum.TextYAlignment.Top
+liveStatsText.TextWrapped = true
+liveStatsText.ZIndex = 12
+liveStatsText.Parent = liveStatsCard
+
+-- Переключатель отправки уведомлений
+local notifyToggleRow = Instance.new("Frame")
+notifyToggleRow.Size = UDim2.new(1, -24, 0, 36)
+notifyToggleRow.Position = UDim2.new(0, 12, 0, 144)
+notifyToggleRow.BackgroundColor3 = Theme.Panel
+notifyToggleRow.BorderSizePixel = 0
+notifyToggleRow.ZIndex = 11
+notifyToggleRow.Parent = statsDrawer
+addCorner(notifyToggleRow, 8)
+addStroke(notifyToggleRow, Theme.Border, 1)
+
+local notifyToggleLbl = Instance.new("TextLabel")
+notifyToggleLbl.Size = UDim2.new(0.58, 0, 1, 0)
+notifyToggleLbl.Position = UDim2.new(0, 10, 0, 0)
+notifyToggleLbl.BackgroundTransparency = 1
+notifyToggleLbl.Text = "Отправка отчётов"
+notifyToggleLbl.TextColor3 = Theme.Text
+notifyToggleLbl.TextSize = 12
+notifyToggleLbl.Font = Theme.FontBold
+notifyToggleLbl.TextXAlignment = Enum.TextXAlignment.Left
+notifyToggleLbl.ZIndex = 12
+notifyToggleLbl.Parent = notifyToggleRow
+
+local notifyToggleBtn = Instance.new("TextButton")
+notifyToggleBtn.Size = UDim2.new(0.38, -6, 0, 24)
+notifyToggleBtn.Position = UDim2.new(0.62, 0, 0.5, -12)
+notifyToggleBtn.BackgroundColor3 = Theme.Elevated
+notifyToggleBtn.BorderSizePixel = 0
+notifyToggleBtn.Text = "ON"
+notifyToggleBtn.TextColor3 = Theme.Success
+notifyToggleBtn.TextSize = 11
+notifyToggleBtn.Font = Theme.FontBold
+notifyToggleBtn.ZIndex = 12
+notifyToggleBtn.Parent = notifyToggleRow
+addCorner(notifyToggleBtn, 6)
+addStroke(notifyToggleBtn, Theme.Border, 1)
+
+-- Степпер интервала отправки (в минутах)
+local intervalRow = Instance.new("Frame")
+intervalRow.Size = UDim2.new(1, -24, 0, 36)
+intervalRow.Position = UDim2.new(0, 12, 0, 186)
+intervalRow.BackgroundColor3 = Theme.Panel
+intervalRow.BorderSizePixel = 0
+intervalRow.ZIndex = 11
+intervalRow.Parent = statsDrawer
+addCorner(intervalRow, 8)
+addStroke(intervalRow, Theme.Border, 1)
+
+local intervalLbl = Instance.new("TextLabel")
+intervalLbl.Size = UDim2.new(0.52, 0, 1, 0)
+intervalLbl.Position = UDim2.new(0, 10, 0, 0)
+intervalLbl.BackgroundTransparency = 1
+intervalLbl.Text = "Интервал (мин)"
+intervalLbl.TextColor3 = Theme.Text
+intervalLbl.TextSize = 12
+intervalLbl.Font = Theme.FontBold
+intervalLbl.TextXAlignment = Enum.TextXAlignment.Left
+intervalLbl.ZIndex = 12
+intervalLbl.Parent = intervalRow
+
+local intMinusBtn = Instance.new("TextButton")
+intMinusBtn.Size = UDim2.new(0, 26, 0, 24)
+intMinusBtn.Position = UDim2.new(1, -106, 0.5, -12)
+intMinusBtn.BackgroundColor3 = Theme.Elevated
+intMinusBtn.BorderSizePixel = 0
+intMinusBtn.Text = "-"
+intMinusBtn.TextColor3 = Theme.Text
+intMinusBtn.TextSize = 14
+intMinusBtn.Font = Theme.FontBold
+intMinusBtn.ZIndex = 12
+intMinusBtn.Parent = intervalRow
+addCorner(intMinusBtn, 6)
+
+local intValLbl = Instance.new("TextLabel")
+intValLbl.Size = UDim2.new(0, 44, 0, 24)
+intValLbl.Position = UDim2.new(1, -76, 0.5, -12)
+intValLbl.BackgroundColor3 = Theme.Elevated
+intValLbl.BorderSizePixel = 0
+intValLbl.Text = tostring(Config.NotifyIntervalMin) .. "м"
+intValLbl.TextColor3 = Theme.Gold
+intValLbl.TextSize = 11
+intValLbl.Font = Theme.FontBold
+intValLbl.ZIndex = 12
+intValLbl.Parent = intervalRow
+addCorner(intValLbl, 6)
+
+local intPlusBtn = Instance.new("TextButton")
+intPlusBtn.Size = UDim2.new(0, 26, 0, 24)
+intPlusBtn.Position = UDim2.new(1, -28, 0.5, -12)
+intPlusBtn.BackgroundColor3 = Theme.Elevated
+intPlusBtn.BorderSizePixel = 0
+intPlusBtn.Text = "+"
+intPlusBtn.TextColor3 = Theme.Text
+intPlusBtn.TextSize = 14
+intPlusBtn.Font = Theme.FontBold
+intPlusBtn.ZIndex = 12
+intPlusBtn.Parent = intervalRow
+addCorner(intPlusBtn, 6)
+
+-- Поле Discord Webhook
+local discordBox = Instance.new("TextBox")
+discordBox.Size = UDim2.new(1, -24, 0, 34)
+discordBox.Position = UDim2.new(0, 12, 0, 230)
+discordBox.BackgroundColor3 = Theme.Panel
+discordBox.BorderSizePixel = 0
+discordBox.PlaceholderText = "Discord Webhook URL (https://discord.com/api/webhooks/...)"
+discordBox.PlaceholderColor3 = Theme.Muted
+discordBox.Text = ""
+discordBox.TextColor3 = Theme.Text
+discordBox.TextSize = 11
+discordBox.Font = Theme.FontRegular
+discordBox.ClearTextOnFocus = false
+discordBox.TextXAlignment = Enum.TextXAlignment.Left
+discordBox.ZIndex = 12
+discordBox.Parent = statsDrawer
+addCorner(discordBox, 8)
+addStroke(discordBox, Theme.Discord, 1)
+
+local discordPad = Instance.new("UIPadding")
+discordPad.PaddingLeft = UDim.new(0, 8)
+discordPad.PaddingRight = UDim.new(0, 8)
+discordPad.Parent = discordBox
+
+-- Поле Telegram Bot Token
+local tgTokenBox = Instance.new("TextBox")
+tgTokenBox.Size = UDim2.new(1, -24, 0, 34)
+tgTokenBox.Position = UDim2.new(0, 12, 0, 272)
+tgTokenBox.BackgroundColor3 = Theme.Panel
+tgTokenBox.BorderSizePixel = 0
+tgTokenBox.PlaceholderText = "Telegram Bot Token (123456:ABC-DEF...)"
+tgTokenBox.PlaceholderColor3 = Theme.Muted
+tgTokenBox.Text = ""
+tgTokenBox.TextColor3 = Theme.Text
+tgTokenBox.TextSize = 11
+tgTokenBox.Font = Theme.FontRegular
+tgTokenBox.ClearTextOnFocus = false
+tgTokenBox.TextXAlignment = Enum.TextXAlignment.Left
+tgTokenBox.ZIndex = 12
+tgTokenBox.Parent = statsDrawer
+addCorner(tgTokenBox, 8)
+addStroke(tgTokenBox, Theme.Telegram, 1)
+
+local tgTokenPad = Instance.new("UIPadding")
+tgTokenPad.PaddingLeft = UDim.new(0, 8)
+tgTokenPad.PaddingRight = UDim.new(0, 8)
+tgTokenPad.Parent = tgTokenBox
+
+-- Поле Telegram Chat ID
+local tgChatBox = Instance.new("TextBox")
+tgChatBox.Size = UDim2.new(1, -24, 0, 34)
+tgChatBox.Position = UDim2.new(0, 12, 0, 314)
+tgChatBox.BackgroundColor3 = Theme.Panel
+tgChatBox.BorderSizePixel = 0
+tgChatBox.PlaceholderText = "Telegram Chat ID (например: 123456789)"
+tgChatBox.PlaceholderColor3 = Theme.Muted
+tgChatBox.Text = ""
+tgChatBox.TextColor3 = Theme.Text
+tgChatBox.TextSize = 11
+tgChatBox.Font = Theme.FontRegular
+tgChatBox.ClearTextOnFocus = false
+tgChatBox.TextXAlignment = Enum.TextXAlignment.Left
+tgChatBox.ZIndex = 12
+tgChatBox.Parent = statsDrawer
+addCorner(tgChatBox, 8)
+addStroke(tgChatBox, Theme.Telegram, 1)
+
+local tgChatPad = Instance.new("UIPadding")
+tgChatPad.PaddingLeft = UDim.new(0, 8)
+tgChatPad.PaddingRight = UDim.new(0, 8)
+tgChatPad.Parent = tgChatBox
+
+-- Статус отправки и кнопка теста
+local notifyStatusLbl = Instance.new("TextLabel")
+notifyStatusLbl.Size = UDim2.new(1, -24, 0, 22)
+notifyStatusLbl.Position = UDim2.new(0, 12, 0, 354)
+notifyStatusLbl.BackgroundTransparency = 1
+notifyStatusLbl.Text = "Вставьте Webhook или TG Token + Chat ID"
+notifyStatusLbl.TextColor3 = Theme.Muted
+notifyStatusLbl.TextSize = 11
+notifyStatusLbl.Font = Theme.FontRegular
+notifyStatusLbl.TextXAlignment = Enum.TextXAlignment.Left
+notifyStatusLbl.TextTruncate = Enum.TextTruncate.AtEnd
+notifyStatusLbl.ZIndex = 12
+notifyStatusLbl.Parent = statsDrawer
+
+local testSendBtn = Instance.new("TextButton")
+testSendBtn.Size = UDim2.new(1, -24, 0, 42)
+testSendBtn.Position = UDim2.new(0, 12, 1, -54)
+testSendBtn.BackgroundColor3 = Theme.Elevated
+testSendBtn.BorderSizePixel = 0
+testSendBtn.Text = "ОТПРАВИТЬ ТЕСТОВЫЙ ОТЧЁТ"
+testSendBtn.TextColor3 = Theme.Gold
+testSendBtn.TextSize = 12
+testSendBtn.Font = Theme.FontBold
+testSendBtn.ZIndex = 12
+testSendBtn.Parent = statsDrawer
+addCorner(testSendBtn, 9)
+addStroke(testSendBtn, Theme.Gold, 1)
+
+-- ============================================================================
+-- ОСНОВНАЯ ПАНЕЛЬ СТАТУСА И НАСТРОЕК
+-- ============================================================================
 local statusCard = Instance.new("Frame")
 statusCard.Size = UDim2.new(1, -24, 0, 68)
 statusCard.Position = UDim2.new(0, 12, 0, 50)
@@ -513,177 +972,218 @@ countersLbl.ZIndex = 12
 countersLbl.Parent = statusCard
 
 local settingsFrame = Instance.new("Frame")
-settingsFrame.Size = UDim2.new(1, -24, 0, 222)
+settingsFrame.Size = UDim2.new(1, -24, 0, 268)
 settingsFrame.Position = UDim2.new(0, 12, 0, 126)
 settingsFrame.BackgroundTransparency = 1
 settingsFrame.ZIndex = 11
 settingsFrame.Parent = mainWin
 
 local function createToggleRow(yPos, labelText, initialValueText, initialValueColor, onClick)
-    local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, 0, 0, 38)
-    row.Position = UDim2.new(0, 0, 0, yPos)
-    row.BackgroundColor3 = Theme.Panel
-    row.BorderSizePixel = 0
-    row.ZIndex = 12
-    row.Parent = settingsFrame
-    addCorner(row, 8)
-    addStroke(row, Theme.Border, 1)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, 0, 0, 38)
+	row.Position = UDim2.new(0, 0, 0, yPos)
+	row.BackgroundColor3 = Theme.Panel
+	row.BorderSizePixel = 0
+	row.ZIndex = 12
+	row.Parent = settingsFrame
+	addCorner(row, 8)
+	addStroke(row, Theme.Border, 1)
 
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(0.54, -8, 1, 0)
-    lbl.Position = UDim2.new(0, 10, 0, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = labelText
-    lbl.TextColor3 = Theme.Text
-    lbl.TextSize = 12
-    lbl.Font = Theme.FontBold
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.ZIndex = 13
-    lbl.Parent = row
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0.54, -8, 1, 0)
+	lbl.Position = UDim2.new(0, 10, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Theme.Text
+	lbl.TextSize = 12
+	lbl.Font = Theme.FontBold
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.ZIndex = 13
+	lbl.Parent = row
 
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0.44, -4, 0, 26)
-    btn.Position = UDim2.new(0.56, 0, 0.5, -13)
-    btn.BackgroundColor3 = Theme.Elevated
-    btn.BorderSizePixel = 0
-    btn.Text = initialValueText
-    btn.TextColor3 = initialValueColor
-    btn.TextSize = 11
-    btn.Font = Theme.FontBold
-    btn.ZIndex = 13
-    btn.Parent = row
-    addCorner(btn, 6)
-    addStroke(btn, Theme.Border, 1)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0.44, -4, 0, 26)
+	btn.Position = UDim2.new(0.56, 0, 0.5, -13)
+	btn.BackgroundColor3 = Theme.Elevated
+	btn.BorderSizePixel = 0
+	btn.Text = initialValueText
+	btn.TextColor3 = initialValueColor
+	btn.TextSize = 11
+	btn.Font = Theme.FontBold
+	btn.ZIndex = 13
+	btn.Parent = row
+	addCorner(btn, 6)
+	addStroke(btn, Theme.Border, 1)
 
-    btn.MouseButton1Click:Connect(function()
-        onClick(btn)
-    end)
+	btn.MouseButton1Click:Connect(function()
+		onClick(btn)
+	end)
 
-    return btn
+	return btn
 end
 
-local speedRow = Instance.new("Frame")
-speedRow.Size = UDim2.new(1, 0, 0, 38)
-speedRow.Position = UDim2.new(0, 0, 0, 46)
-speedRow.BackgroundColor3 = Theme.Panel
-speedRow.BorderSizePixel = 0
-speedRow.ZIndex = 12
-speedRow.Parent = settingsFrame
-addCorner(speedRow, 8)
-addStroke(speedRow, Theme.Border, 1)
+local function createStepperRow(yPos, labelText, initialText, valueColor, onMinus, onPlus)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, 0, 0, 38)
+	row.Position = UDim2.new(0, 0, 0, yPos)
+	row.BackgroundColor3 = Theme.Panel
+	row.BorderSizePixel = 0
+	row.ZIndex = 12
+	row.Parent = settingsFrame
+	addCorner(row, 8)
+	addStroke(row, Theme.Border, 1)
 
-local speedLbl = Instance.new("TextLabel")
-speedLbl.Size = UDim2.new(0.50, -8, 1, 0)
-speedLbl.Position = UDim2.new(0, 10, 0, 0)
-speedLbl.BackgroundTransparency = 1
-speedLbl.Text = "Скорость полёта"
-speedLbl.TextColor3 = Theme.Text
-speedLbl.TextSize = 12
-speedLbl.Font = Theme.FontBold
-speedLbl.TextXAlignment = Enum.TextXAlignment.Left
-speedLbl.ZIndex = 13
-speedLbl.Parent = speedRow
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0.50, -8, 1, 0)
+	lbl.Position = UDim2.new(0, 10, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Theme.Text
+	lbl.TextSize = 12
+	lbl.Font = Theme.FontBold
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.ZIndex = 13
+	lbl.Parent = row
 
-local minusBtn = Instance.new("TextButton")
-minusBtn.Size = UDim2.new(0, 28, 0, 26)
-minusBtn.Position = UDim2.new(1, -112, 0.5, -13)
-minusBtn.BackgroundColor3 = Theme.Elevated
-minusBtn.BorderSizePixel = 0
-minusBtn.Text = "-"
-minusBtn.TextColor3 = Theme.Text
-minusBtn.TextSize = 14
-minusBtn.Font = Theme.FontBold
-minusBtn.ZIndex = 13
-minusBtn.Parent = speedRow
-addCorner(minusBtn, 6)
-addStroke(minusBtn, Theme.Border, 1)
+	local minusBtn = Instance.new("TextButton")
+	minusBtn.Size = UDim2.new(0, 28, 0, 26)
+	minusBtn.Position = UDim2.new(1, -112, 0.5, -13)
+	minusBtn.BackgroundColor3 = Theme.Elevated
+	minusBtn.BorderSizePixel = 0
+	minusBtn.Text = "-"
+	minusBtn.TextColor3 = Theme.Text
+	minusBtn.TextSize = 14
+	minusBtn.Font = Theme.FontBold
+	minusBtn.ZIndex = 13
+	minusBtn.Parent = row
+	addCorner(minusBtn, 6)
+	addStroke(minusBtn, Theme.Border, 1)
 
-local speedValLbl = Instance.new("TextLabel")
-speedValLbl.Size = UDim2.new(0, 46, 0, 26)
-speedValLbl.Position = UDim2.new(1, -80, 0.5, -13)
-speedValLbl.BackgroundColor3 = Theme.Elevated
-speedValLbl.BorderSizePixel = 0
-speedValLbl.Text = tostring(Config.FlightSpeed)
-speedValLbl.TextColor3 = Theme.Accent
-speedValLbl.TextSize = 12
-speedValLbl.Font = Theme.FontBold
-speedValLbl.ZIndex = 13
-speedValLbl.Parent = speedRow
-addCorner(speedValLbl, 6)
-addStroke(speedValLbl, Theme.Border, 1)
+	local valLbl = Instance.new("TextLabel")
+	valLbl.Size = UDim2.new(0, 46, 0, 26)
+	valLbl.Position = UDim2.new(1, -80, 0.5, -13)
+	valLbl.BackgroundColor3 = Theme.Elevated
+	valLbl.BorderSizePixel = 0
+	valLbl.Text = initialText
+	valLbl.TextColor3 = valueColor
+	valLbl.TextSize = 12
+	valLbl.Font = Theme.FontBold
+	valLbl.ZIndex = 13
+	valLbl.Parent = row
+	addCorner(valLbl, 6)
+	addStroke(valLbl, Theme.Border, 1)
 
-local plusBtn = Instance.new("TextButton")
-plusBtn.Size = UDim2.new(0, 28, 0, 26)
-plusBtn.Position = UDim2.new(1, -30, 0.5, -13)
-plusBtn.BackgroundColor3 = Theme.Elevated
-plusBtn.BorderSizePixel = 0
-plusBtn.Text = "+"
-plusBtn.TextColor3 = Theme.Text
-plusBtn.TextSize = 14
-plusBtn.Font = Theme.FontBold
-plusBtn.ZIndex = 13
-plusBtn.Parent = speedRow
-addCorner(plusBtn, 6)
-addStroke(plusBtn, Theme.Border, 1)
+	local plusBtn = Instance.new("TextButton")
+	plusBtn.Size = UDim2.new(0, 28, 0, 26)
+	plusBtn.Position = UDim2.new(1, -30, 0.5, -13)
+	plusBtn.BackgroundColor3 = Theme.Elevated
+	plusBtn.BorderSizePixel = 0
+	plusBtn.Text = "+"
+	plusBtn.TextColor3 = Theme.Text
+	plusBtn.TextSize = 14
+	plusBtn.Font = Theme.FontBold
+	plusBtn.ZIndex = 13
+	plusBtn.Parent = row
+	addCorner(plusBtn, 6)
+	addStroke(plusBtn, Theme.Border, 1)
 
-local function refreshSpeedUI()
-    speedValLbl.Text = tostring(Config.FlightSpeed)
-    local isFlight = (Config.MoveMode == "Flight")
-    speedValLbl.TextColor3 = isFlight and Theme.Accent or Theme.Muted
-    minusBtn.TextColor3 = isFlight and Theme.Text or Theme.Muted
-    plusBtn.TextColor3 = isFlight and Theme.Text or Theme.Muted
+	minusBtn.MouseButton1Click:Connect(function()
+		onMinus(valLbl)
+	end)
+
+	plusBtn.MouseButton1Click:Connect(function()
+		onPlus(valLbl)
+	end)
+
+	return lbl, valLbl
 end
 
-minusBtn.MouseButton1Click:Connect(function()
-    Config.FlightSpeed = math.max(Config.MinFlightSpeed, Config.FlightSpeed - Config.FlightSpeedStep)
-    refreshSpeedUI()
+local modeSpeedLbl, modeSpeedValLbl = createStepperRow(
+	46,
+	"Скорость полёта",
+	tostring(Config.FlightSpeed),
+	Theme.Accent,
+	function(lbl)
+		if Config.MoveMode == "Flight" then
+			Config.FlightSpeed = math.max(Config.MinFlightSpeed, Config.FlightSpeed - Config.FlightSpeedStep)
+			lbl.Text = tostring(Config.FlightSpeed)
+		else
+			Config.TeleportSpeed = math.max(Config.MinTeleportSpeed, Config.TeleportSpeed - Config.TeleportSpeedStep)
+			lbl.Text = tostring(Config.TeleportSpeed)
+		end
+	end,
+	function(lbl)
+		if Config.MoveMode == "Flight" then
+			Config.FlightSpeed = math.min(Config.MaxFlightSpeed, Config.FlightSpeed + Config.FlightSpeedStep)
+			lbl.Text = tostring(Config.FlightSpeed)
+		else
+			Config.TeleportSpeed = math.min(Config.MaxTeleportSpeed, Config.TeleportSpeed + Config.TeleportSpeedStep)
+			lbl.Text = tostring(Config.TeleportSpeed)
+		end
+	end
+)
+
+local function refreshModeSpeedUI()
+	if Config.MoveMode == "Flight" then
+		modeSpeedLbl.Text = "Скорость полёта"
+		modeSpeedValLbl.Text = tostring(Config.FlightSpeed)
+		modeSpeedValLbl.TextColor3 = Theme.Accent
+	else
+		modeSpeedLbl.Text = "Скорость ТП"
+		modeSpeedValLbl.Text = tostring(Config.TeleportSpeed)
+		modeSpeedValLbl.TextColor3 = Theme.Gold
+	end
+end
+
+createToggleRow(0, "Тип фарма", "FLIGHT", Theme.Accent, function(btn)
+	if Config.MoveMode == "Flight" then
+		Config.MoveMode = "Teleport"
+		btn.Text = "TELEPORT"
+		btn.TextColor3 = Theme.Gold
+	else
+		Config.MoveMode = "Flight"
+		btn.Text = "FLIGHT"
+		btn.TextColor3 = Theme.Accent
+	end
+	refreshModeSpeedUI()
 end)
 
-plusBtn.MouseButton1Click:Connect(function()
-    Config.FlightSpeed = math.min(Config.MaxFlightSpeed, Config.FlightSpeed + Config.FlightSpeedStep)
-    refreshSpeedUI()
+createToggleRow(92, "Блок золота", "ON (БРАТЬ)", Theme.Success, function(btn)
+	Config.GetGoldBlock = not Config.GetGoldBlock
+	if Config.GetGoldBlock then
+		btn.Text = "ON (БРАТЬ)"
+		btn.TextColor3 = Theme.Success
+	else
+		btn.Text = "OFF (ПРОПУСК)"
+		btn.TextColor3 = Theme.Muted
+	end
 end)
 
-createToggleRow(0, "Режим пути", "FLIGHT", Theme.Accent, function(btn)
-    if Config.MoveMode == "Flight" then
-        Config.MoveMode = "Teleport"
-        btn.Text = "TELEPORT"
-        btn.TextColor3 = Theme.Gold
-    else
-        Config.MoveMode = "Flight"
-        btn.Text = "FLIGHT"
-        btn.TextColor3 = Theme.Accent
-    end
-    refreshSpeedUI()
-end)
-
-createToggleRow(92, "Золотой блок", "ON (БРАТЬ)", Theme.Success, function(btn)
-    Config.GetGoldBlock = not Config.GetGoldBlock
-    if Config.GetGoldBlock then
-        btn.Text = "ON (БРАТЬ)"
-        btn.TextColor3 = Theme.Success
-    else
-        btn.Text = "OFF (ПРОПУСК)"
-        btn.TextColor3 = Theme.Muted
-    end
-end)
-
-createToggleRow(138, "Золото на локации", "БЕЗ РЕСЕТА", Theme.Success, function(btn)
-    Config.ClaimWithoutReset = not Config.ClaimWithoutReset
-    if Config.ClaimWithoutReset then
-        btn.Text = "БЕЗ РЕСЕТА"
-        btn.TextColor3 = Theme.Success
-    else
-        btn.Text = "С РЕСЕТОМ"
-        btn.TextColor3 = Theme.Accent
-    end
-end)
+createStepperRow(
+	138,
+	"Пауза круга (сек)",
+	string.format("%.1fс", Config.CycleCooldown),
+	Theme.Text,
+	function(lbl)
+		Config.CycleCooldown = math.max(Config.MinCooldown, math.floor((Config.CycleCooldown - Config.CooldownStep) * 10 + 0.5) / 10)
+		lbl.Text = string.format("%.1fс", Config.CycleCooldown)
+	end,
+	function(lbl)
+		Config.CycleCooldown = math.min(Config.MaxCooldown, math.floor((Config.CycleCooldown + Config.CooldownStep) * 10 + 0.5) / 10)
+		lbl.Text = string.format("%.1fс", Config.CycleCooldown)
+	end
+)
 
 createToggleRow(184, "Анти-АФК (20 мин)", "ON", Theme.Success, function(btn)
-    Config.AntiAFK = not Config.AntiAFK
-    btn.Text = Config.AntiAFK and "ON" or "OFF"
-    btn.TextColor3 = Config.AntiAFK and Theme.Success or Theme.Muted
+	Config.AntiAFK = not Config.AntiAFK
+	btn.Text = Config.AntiAFK and "ON" or "OFF"
+	btn.TextColor3 = Config.AntiAFK and Theme.Success or Theme.Muted
+end)
+
+createToggleRow(230, "Авто-реконнект", "ON", Theme.Success, function(btn)
+	Config.AutoReconnect = not Config.AutoReconnect
+	btn.Text = Config.AutoReconnect and "ON" or "OFF"
+	btn.TextColor3 = Config.AutoReconnect and Theme.Success or Theme.Muted
 end)
 
 local startStopBtn = Instance.new("TextButton")
@@ -700,134 +1200,379 @@ startStopBtn.Parent = mainWin
 addCorner(startStopBtn, 9)
 
 -- ============================================================================
--- ЦИКЛ АВТОФАРМА И АНТИ-АФК
+-- ЦИКЛ АВТОФАРМА, ПОДСЧЁТ ЗОЛОТА, ТАЙМЕР УВЕДОМЛЕНИЙ И АВТО-РЕКОННЕКТ
 -- ============================================================================
 local isDestroyed = false
 local connections = {}
+local nextReportTimestamp = os.clock() + (Config.NotifyIntervalMin * 60)
 
 local function trackConn(c)
-    connections[#connections + 1] = c
-    return c
+	connections[#connections + 1] = c
+	return c
+end
+
+local function refreshCounters()
+	if isDestroyed then return end
+	if countersLbl and countersLbl.Parent then
+		countersLbl.Text = string.format("Заходов: %d  •  Заработано: %s G", Stats.Runs, formatNum(Stats.SessionGold))
+	end
+	if liveStatsText and liveStatsText.Parent then
+		local uptime = formatDuration(os.time() - Stats.SessionStartTime)
+		local bal = formatNum(getGoldValue())
+		local remSec = math.max(0, math.floor(nextReportTimestamp - os.clock()))
+		local nextStr = Config.NotifyEnabled and formatDuration(remSec) or "Выкл"
+		liveStatsText.Text = string.format(
+			"В работе: %s  •  Баланс: %s G\nКиков: %d (%s)\nСлед. отчёт: %s",
+			uptime,
+			bal,
+			Stats.KicksCount,
+			Stats.LastKickReason,
+			nextStr
+		)
+	end
 end
 
 local function updateStatus(text, color)
-    if isDestroyed or not statusLbl or not statusLbl.Parent then return end
-    Stats.Status = text
-    statusLbl.Text = "Статус: " .. text
-    statusLbl.TextColor3 = color or Theme.Text
-    countersLbl.Text = string.format("Заходов: %d  •  Заработано: %s G", Stats.Runs, formatNum(Stats.SessionGold))
+	if isDestroyed or not statusLbl or not statusLbl.Parent then return end
+	Stats.Status = text
+	statusLbl.Text = "Статус: " .. text
+	statusLbl.TextColor3 = color or Theme.Text
+	refreshCounters()
+end
+
+-- Привязка полей ввода вкладки статистики
+trackConn(discordBox:GetPropertyChangedSignal("Text"):Connect(function()
+	Config.DiscordWebhook = discordBox.Text
+end))
+
+trackConn(tgTokenBox:GetPropertyChangedSignal("Text"):Connect(function()
+	Config.TelegramToken = tgTokenBox.Text
+end))
+
+trackConn(tgChatBox:GetPropertyChangedSignal("Text"):Connect(function()
+	Config.TelegramChatId = tgChatBox.Text
+end))
+
+trackConn(statsTabBtn.MouseButton1Click:Connect(function()
+	Config.StatsTabOpen = not Config.StatsTabOpen
+	statsDrawer.Visible = Config.StatsTabOpen
+	statsTabBtn.Text = Config.StatsTabOpen and "Стата ◀" or "Стата ▶"
+end))
+
+trackConn(notifyToggleBtn.MouseButton1Click:Connect(function()
+	Config.NotifyEnabled = not Config.NotifyEnabled
+	notifyToggleBtn.Text = Config.NotifyEnabled and "ON" or "OFF"
+	notifyToggleBtn.TextColor3 = Config.NotifyEnabled and Theme.Success or Theme.Muted
+	if Config.NotifyEnabled then
+		nextReportTimestamp = os.clock() + (Config.NotifyIntervalMin * 60)
+	end
+	refreshCounters()
+end))
+
+trackConn(intMinusBtn.MouseButton1Click:Connect(function()
+	Config.NotifyIntervalMin = math.max(Config.MinNotifyInterval, Config.NotifyIntervalMin - Config.NotifyIntervalStep)
+	intValLbl.Text = tostring(Config.NotifyIntervalMin) .. "м"
+	nextReportTimestamp = os.clock() + (Config.NotifyIntervalMin * 60)
+	refreshCounters()
+end))
+
+trackConn(intPlusBtn.MouseButton1Click:Connect(function()
+	Config.NotifyIntervalMin = math.min(Config.MaxNotifyInterval, Config.NotifyIntervalMin + Config.NotifyIntervalStep)
+	intValLbl.Text = tostring(Config.NotifyIntervalMin) .. "м"
+	nextReportTimestamp = os.clock() + (Config.NotifyIntervalMin * 60)
+	refreshCounters()
+end))
+
+trackConn(testSendBtn.MouseButton1Click:Connect(function()
+	notifyStatusLbl.Text = "Отправка тестового отчёта..."
+	notifyStatusLbl.TextColor3 = Theme.Gold
+	task.spawn(function()
+		local ok, msg = sendNotificationReport("Тестовый отчёт BABFT AutoFarm", false)
+		if not isDestroyed and notifyStatusLbl and notifyStatusLbl.Parent then
+			notifyStatusLbl.Text = msg
+			notifyStatusLbl.TextColor3 = ok and Theme.Success or Theme.Danger
+		end
+	end)
+end))
+
+local watchedGoldObj = nil
+local watchedGoldConn = nil
+
+local function syncGoldDelta()
+	local cur = getGoldValue()
+	if not Stats.GoldInitialized then
+		Stats.LastGold = cur
+		Stats.GoldInitialized = true
+		return
+	end
+	if cur > Stats.LastGold then
+		Stats.SessionGold = Stats.SessionGold + (cur - Stats.LastGold)
+		Stats.LastGold = cur
+		refreshCounters()
+	elseif cur < Stats.LastGold then
+		Stats.LastGold = cur
+	end
+end
+
+local function attachGoldListener()
+	local obj = findGoldStatObject()
+	if obj == watchedGoldObj and watchedGoldConn then
+		return
+	end
+	if watchedGoldConn then
+		pcall(function() watchedGoldConn:Disconnect() end)
+		watchedGoldConn = nil
+	end
+	watchedGoldObj = obj
+	if obj then
+		local initVal = parseNumericValue(obj.Value)
+		if not Stats.GoldInitialized then
+			Stats.LastGold = initVal
+			Stats.GoldInitialized = true
+		else
+			syncGoldDelta()
+		end
+		watchedGoldConn = obj.Changed:Connect(function()
+			if isDestroyed then return end
+			syncGoldDelta()
+		end)
+		trackConn(watchedGoldConn)
+	end
+end
+
+attachGoldListener()
+
+-- Фоновый цикл: обновление счётчиков и отправка регулярных отчётов раз в N минут
+task.spawn(function()
+	while not isDestroyed do
+		task.wait(1)
+		attachGoldListener()
+		syncGoldDelta()
+		refreshCounters()
+
+		if Config.NotifyEnabled and os.clock() >= nextReportTimestamp then
+			nextReportTimestamp = os.clock() + (Config.NotifyIntervalMin * 60)
+			task.spawn(function()
+				local ok, msg = sendNotificationReport("Регулярная статистика фарма", false)
+				if not isDestroyed and notifyStatusLbl and notifyStatusLbl.Parent then
+					notifyStatusLbl.Text = ok and ("Отчёт отправлен (" .. os.date("%H:%M") .. ")") or msg
+					notifyStatusLbl.TextColor3 = ok and Theme.Success or Theme.Danger
+				end
+			end)
+		end
+	end
+end)
+
+local function attemptReconnect()
+	if not Config.AutoReconnect or isDestroyed then return end
+	task.wait(1.5)
+	pcall(function()
+		if game.PlaceId and game.PlaceId > 0 then
+			if game.JobId and game.JobId ~= "" then
+				TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+			else
+				TeleportService:Teleport(game.PlaceId, LocalPlayer)
+			end
+		end
+	end)
+end
+
+local kickHandled = false
+local function handleDisconnectDetected(reasonText)
+	if kickHandled or isDestroyed then return end
+	kickHandled = true
+	Stats.KicksCount = Stats.KicksCount + 1
+	Stats.LastKickReason = reasonText or "Disconnected"
+	refreshCounters()
+
+	task.spawn(function()
+		sendNotificationReport("Кик / Отключение от сервера!", true, Stats.LastKickReason)
+	end)
+
+	if Config.AutoReconnect then
+		attemptReconnect()
+	end
+end
+
+-- Следим за появлением окна дисконнекта / кика (в т.ч. Error Code 1025)
+pcall(function()
+	local promptGui = CoreGui:FindFirstChild("RobloxPromptGui")
+	if promptGui then
+		trackConn(promptGui.DescendantAdded:Connect(function(desc)
+			if isDestroyed then return end
+			if desc:IsA("TextLabel") then
+				local txt = tostring(desc.Text or "")
+				local low = string.lower(txt)
+				if string.find(low, "disconnected") or string.find(low, "kicked") or string.find(low, "error code") or string.find(low, "1025") then
+					handleDisconnectDetected(txt)
+				end
+			elseif desc:IsA("TextButton") and Config.AutoReconnect then
+				local low = string.lower(desc.Text or "")
+				if string.find(low, "reconnect") or string.find(low, "retry") then
+					task.wait(0.5)
+					pcall(function()
+						for _, conn in ipairs(getconnections(desc.MouseButton1Click)) do
+							conn:Fire()
+						end
+					end)
+					attemptReconnect()
+				end
+			end
+		end))
+	end
+end)
+
+local function buildRouteForCurrentSettings()
+	local route = {}
+	for _, zCoord in ipairs(STAGE_Z_LIST) do
+		table.insert(route, {
+			pos = makeStagePos(zCoord, 62),
+			mode = nil,
+		})
+	end
+
+	if Config.GetGoldBlock then
+		if Config.MoveMode == "Flight" then
+			table.insert(route, {
+				pos = makeStagePos(EXTRA_FLIGHT_Z, 56),
+				mode = "Flight",
+			})
+			table.insert(route, {
+				pos = findChestTargetPosition("Flight"),
+				mode = "Flight",
+			})
+		else
+			table.insert(route, {
+				pos = findChestTargetPosition("Teleport"),
+				mode = "Teleport",
+			})
+		end
+	end
+
+	return route
 end
 
 local function stopAutoFarm()
-    Config.Enabled = false
-    cleanupFlightAndPlatform()
-    if not isDestroyed and startStopBtn and startStopBtn.Parent then
-        startStopBtn.Text = "ЗАПУСТИТЬ AUTOFARM"
-        startStopBtn.BackgroundColor3 = Theme.Success
-    end
-    updateStatus("Остановлен", Theme.Muted)
+	Config.Enabled = false
+	cleanupMovementAndPlatforms()
+	if not isDestroyed and startStopBtn and startStopBtn.Parent then
+		startStopBtn.Text = "ЗАПУСТИТЬ AUTOFARM"
+		startStopBtn.BackgroundColor3 = Theme.Success
+	end
+	updateStatus("Остановлен", Theme.Muted)
 end
 
 local function startAutoFarm()
-    if Config.Enabled then return end
-    Config.Enabled = true
-    ensureSafePlatform()
-    if not isDestroyed and startStopBtn and startStopBtn.Parent then
-        startStopBtn.Text = "ОСТАНОВИТЬ AUTOFARM"
-        startStopBtn.BackgroundColor3 = Theme.Danger
-    end
-    updateStatus("Запуск цикла...", Theme.Accent)
+	if Config.Enabled then return end
+	Config.Enabled = true
+	attachGoldListener()
+	Stats.LastGold = getGoldValue()
+	Stats.GoldInitialized = true
 
-    task.spawn(function()
-        while Config.Enabled and not isDestroyed do
-            local hrp, hum = getRoot()
-            if not hrp or not hum or hum.Health <= 0 then
-                updateStatus("Ожидание персонажа...", Theme.Muted)
-                task.wait(1)
-                continue
-            end
+	if not isDestroyed and startStopBtn and startStopBtn.Parent then
+		startStopBtn.Text = "ОСТАНОВИТЬ AUTOFARM"
+		startStopBtn.BackgroundColor3 = Theme.Danger
+	end
+	updateStatus("Запуск цикла...", Theme.Accent)
 
-            ensureSafePlatform()
-            Stats.LastGold = getGoldValue()
+	task.spawn(function()
+		while Config.Enabled and not isDestroyed do
+			local hrp, hum = waitForFreshCharacter(12)
+			if not hrp or not hum then
+				updateStatus("Ожидание респавна...", Theme.Muted)
+				task.wait(0.5)
+				continue
+			end
 
-            for i, wp in ipairs(STAGE_WAYPOINTS) do
-                if not Config.Enabled then break end
-                local label = string.format("Локация %d/%d", i, #STAGE_WAYPOINTS)
-                updateStatus(string.format("%s: путь (%s)", label, Config.MoveMode), Theme.Accent)
-                moveToPosition(wp)
-                if not Config.Enabled then break end
+			attachGoldListener()
+			syncGoldDelta()
 
-                if Config.ClaimWithoutReset then
-                    waitGoldOnCurrentStage(label, updateStatus)
-                end
-            end
+			local route = buildRouteForCurrentSettings()
+			local totalSteps = #route
+			local completedRoute = true
 
-            if not Config.Enabled then break end
+			for stepIdx, stepInfo in ipairs(route) do
+				if not Config.Enabled or not getAliveRoot() then
+					completedRoute = false
+					break
+				end
 
-            if Config.GetGoldBlock then
-                updateStatus("Движение к золотому блоку...", Theme.Gold)
-                moveToPosition(findStageTargetPosition(true))
-                if Config.Enabled and Config.ClaimWithoutReset then
-                    waitGoldOnCurrentStage("Золотой блок", updateStatus)
-                end
-            else
-                updateStatus("Остановка перед золотым блоком...", Theme.Accent)
-                moveToPosition(findStageTargetPosition(false))
-                if Config.Enabled and Config.ClaimWithoutReset then
-                    waitGoldOnCurrentStage("Финал", updateStatus)
-                end
-            end
+				local effectiveMode = stepInfo.mode or Config.MoveMode
+				if stepIdx == 1 then
+					updateStatus(string.format("Этап %d/%d (Teleport • бафф)", stepIdx, totalSteps), Theme.Gold)
+					if not teleportStaticToPos(stepInfo.pos, FIRST_STAGE_HOLD_TIME) then
+						completedRoute = false
+						break
+					end
+				elseif effectiveMode == "Teleport" then
+					updateStatus(string.format("Этап %d/%d (Teleport)", stepIdx, totalSteps), Theme.Gold)
+					if not teleportStaticToPos(stepInfo.pos) then
+						completedRoute = false
+						break
+					end
+				else
+					updateStatus(string.format("Этап %d/%d (Flight)", stepIdx, totalSteps), Theme.Accent)
+					if not flyToPos(stepInfo.pos) then
+						completedRoute = false
+						break
+					end
+				end
+			end
 
-            if not Config.Enabled then break end
+			if not Config.Enabled then break end
 
-            if not Config.ClaimWithoutReset then
-                updateStatus("Ресет для получения награды...", Theme.Accent)
-                task.wait(1.5)
-                if hum and hum.Parent then
-                    hum.Health = 0
-                end
-                task.wait(3.5)
-                local afterGold = getGoldValue()
-                if afterGold > Stats.LastGold then
-                    Stats.SessionGold = Stats.SessionGold + (afterGold - Stats.LastGold)
-                    Stats.LastGold = afterGold
-                end
-            end
+			if completedRoute and getAliveRoot() then
+				updateStatus("Завершение круга -> ресет...", Theme.Gold)
+				task.wait(0.6)
+				syncGoldDelta()
+				instantResetCharacter()
+				Stats.Runs = Stats.Runs + 1
+				refreshCounters()
 
-            Stats.Runs = Stats.Runs + 1
-            countersLbl.Text = string.format("Заходов: %d  •  Заработано: %s G", Stats.Runs, formatNum(Stats.SessionGold))
+				local postResetDeadline = os.clock() + 2.5
+				while Config.Enabled and os.clock() < postResetDeadline do
+					syncGoldDelta()
+					task.wait(0.15)
+				end
 
-            if not Config.Enabled then break end
-            updateStatus("Перезапуск круга...", Theme.Muted)
-            cleanupFlightAndPlatform()
-            task.wait(Config.CycleCooldown)
-        end
+				if not Config.Enabled then break end
+				updateStatus("Ожидание нового персонажа...", Theme.Muted)
+				waitForFreshCharacter(10)
+				task.wait(Config.CycleCooldown)
+			else
+				syncGoldDelta()
+				cleanupMovementAndPlatforms()
+				updateStatus("Восстановление после ресета...", Theme.Muted)
+				waitForFreshCharacter(10)
+				task.wait(0.5)
+			end
+		end
 
-        stopAutoFarm()
-    end)
+		stopAutoFarm()
+	end)
 end
 
 task.spawn(function()
-    while not isDestroyed do
-        task.wait(60)
-        if not isDestroyed and Config.AntiAFK then
-            triggerAntiAFK()
-        end
-    end
+	while not isDestroyed do
+		task.wait(60)
+		if not isDestroyed and Config.AntiAFK then
+			triggerAntiAFK()
+		end
+	end
 end)
 
 trackConn(LocalPlayer.Idled:Connect(function()
-    if not isDestroyed and Config.AntiAFK then
-        triggerAntiAFK()
-    end
+	if not isDestroyed and Config.AntiAFK then
+		triggerAntiAFK()
+	end
 end))
 
 trackConn(startStopBtn.MouseButton1Click:Connect(function()
-    if Config.Enabled then
-        stopAutoFarm()
-    else
-        startAutoFarm()
-    end
+	if Config.Enabled then
+		stopAutoFarm()
+	else
+		startAutoFarm()
+	end
 end))
 
 local btnDragging = false
@@ -836,63 +1581,69 @@ local btnStartInput = Vector2.zero
 local btnStartPos = UDim2.new()
 
 local function toggleWindow()
-    if isDestroyed or not mainWin or not mainWin.Parent then return end
-    mainWin.Visible = not mainWin.Visible
+	if isDestroyed or not mainWin or not mainWin.Parent then return end
+	mainWin.Visible = not mainWin.Visible
 end
 
 trackConn(toggleBtn.InputBegan:Connect(function(input)
-    if isDestroyed then return end
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        btnDragging = true
-        btnMoved = false
-        btnStartInput = Vector2.new(input.Position.X, input.Position.Y)
-        btnStartPos = toggleBtn.Position
-    end
+	if isDestroyed then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		btnDragging = true
+		btnMoved = false
+		btnStartInput = Vector2.new(input.Position.X, input.Position.Y)
+		btnStartPos = toggleBtn.Position
+	end
 end))
 
 trackConn(UserInputService.InputChanged:Connect(function(input)
-    if isDestroyed or not btnDragging then return end
-    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-        local delta = Vector2.new(input.Position.X, input.Position.Y) - btnStartInput
-        if delta.Magnitude > 6 then
-            btnMoved = true
-        end
-        if btnMoved then
-            toggleBtn.Position = UDim2.new(
-                btnStartPos.X.Scale,
-                btnStartPos.X.Offset + delta.X,
-                btnStartPos.Y.Scale,
-                btnStartPos.Y.Offset + delta.Y
-            )
-        end
-    end
+	if isDestroyed or not btnDragging then return end
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		local delta = Vector2.new(input.Position.X, input.Position.Y) - btnStartInput
+		if delta.Magnitude > 6 then
+			btnMoved = true
+		end
+		if btnMoved then
+			toggleBtn.Position = UDim2.new(
+				btnStartPos.X.Scale,
+				btnStartPos.X.Offset + delta.X,
+				btnStartPos.Y.Scale,
+				btnStartPos.Y.Offset + delta.Y
+			)
+		end
+	end
 end))
 
 trackConn(UserInputService.InputEnded:Connect(function(input)
-    if not btnDragging then return end
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        local wasDrag = btnMoved
-        btnDragging = false
-        btnMoved = false
-        if not wasDrag then
-            toggleWindow()
-        end
-    end
+	if not btnDragging then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		local wasDrag = btnMoved
+		btnDragging = false
+		btnMoved = false
+		if not wasDrag then
+			toggleWindow()
+		end
+	end
 end))
 
 trackConn(hideBtn.MouseButton1Click:Connect(function()
-    mainWin.Visible = false
+	mainWin.Visible = false
 end))
 
 trackConn(closeBtn.MouseButton1Click:Connect(function()
-    Config.Enabled = false
-    cleanupFlightAndPlatform()
-    isDestroyed = true
-    for _, c in ipairs(connections) do
-        pcall(function() c:Disconnect() end)
-    end
-    table.clear(connections)
-    if screenGui and screenGui.Parent then
-        screenGui:Destroy()
-    end
+	Config.Enabled = false
+	cleanupMovementAndPlatforms()
+	isDestroyed = true
+	for _, c in ipairs(connections) do
+		pcall(function() c:Disconnect() end)
+	end
+	table.clear(connections)
+	if screenGui and screenGui.Parent then
+		screenGui:Destroy()
+	end
+end))
+
+trackConn(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if not isDestroyed and not gameProcessed and input.KeyCode == Enum.KeyCode.RightShift then
+		toggleWindow()
+	end
 end))
